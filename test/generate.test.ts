@@ -534,6 +534,18 @@ test('a ? in a string, a name or a comment is no parameter', async () => {
 	assert.match(text, /second: string;\s*first: string/);
 });
 
+test('a list is never null, though its column can be', async () => {
+	const ids = column('ids', 'text', { isSqlcSlice: true, notNull: false });
+	const text = await textOf('team.sql.ts', {
+		engine: 'sqlite',
+		...one({
+			text: 'select name from team where id in (/*SLICE:ids*/?)',
+			params: [{ number: 1, column: ids }],
+		}),
+	});
+	assert.match(text, /ids: string\[\] \}/);
+});
+
 test('names', () => {
 	const { type, property } = createNamer(['url', 'ID']);
 	assert.equal(property('user_id'), 'userID');
