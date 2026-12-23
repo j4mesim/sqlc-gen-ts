@@ -23,7 +23,7 @@ export async function selectAuthor(
 ## Limitations
 
 - **Written by AI**, almost all of it. No person has reviewed every line.
-- **New.** Not proven in production, and it will change.
+- **Version 0.0.0.** Not proven in production, and any release may break your code.
 - **Not on npm yet.**
 - **One driver for each database:** `pg`, `mysql2` and `better-sqlite3`. Not `node:sqlite`, D1 or Postgres.js.
 - **Tested with one version of sqlc**, 1.31.1, on Node 22.
@@ -55,6 +55,26 @@ SQLite:
 - **At most 32766 items in a list.** For more, pass one JSON text to `json_each`.
 - **A plain `?` beside `sqlc.slice`** is refused. Name every parameter.
 - **Dates stored as numbers** throw, such as seconds since 1970. Override them with `raw: true`.
+
+## Compared with sqlc-gen-typescript
+
+[sqlc-gen-typescript](https://github.com/sqlc-dev/sqlc-gen-typescript) is sqlc's own plugin. It is a sandboxed WASM file that works anywhere. This one is a dev dependency that uses your project's own tools.
+
+| | sqlc-gen-ts | sqlc-gen-typescript 0.1.3 |
+|---|---|---|
+| Install | clone and build | a URL in `sqlc.yaml` |
+| Generating needs Node | yes | no |
+| Runs in sqlc's sandbox | no | yes |
+| PostgreSQL | `pg` | `pg`, Postgres.js |
+| MySQL | `mysql2` | `mysql2` |
+| SQLite | `better-sqlite3` | `better-sqlite3` |
+| `:execrows` | yes | no |
+| Overrides of types | yes | no |
+| Your Prettier and its config | yes | no |
+| A query that returns a whole table | the table's type, shared | a type for each query |
+| A value that isn't what sqlc said | throws | isn't checked |
+
+Choose theirs for Postgres.js, for the sandbox, or to generate without Node.
 
 ## Why another one
 
