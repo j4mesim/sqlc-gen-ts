@@ -191,12 +191,16 @@ export function createPlan(request: GenerateRequest, options: Options): Plan {
 		'sqlc',
 		...usedEnums.flatMap((item) => [item.type, item.constant, item.decode]),
 		...models.flatMap(({ model }) => [model.type, model.decode]),
+		...distinctNames(
+			models.flatMap(({ model }) => modelImports(context.models, model)),
+		),
 	]);
 	files.forEach(({ name, queries }) => {
-		const imported = new Set(queries.flatMap(importedNames));
 		refuseRepeats(name, [
 			'sqlc',
-			...imported,
+			...distinctNames(
+				queries.flatMap((query) => queryImports(context.models, query)),
+			),
 			...queries.flatMap(declaredNames),
 		]);
 	});
@@ -390,32 +394,53 @@ function planScalar(
 			`sqlc can't tell the type of ${label}; add a cast such as ::text`,
 		);
 	}
-	// Its arrays are the only ones split by semicolons.
-	if (array && normalizeType(name) === 'box') {
-		throw new Refusal(`${label}: arrays of box are not supported`);
+	// Their arrays aren't split by commas.
+	const type = normalizeType(name);
+	if (array && ['box', 'geometry', 'geography'].includes(type)) {
+		throw new Refusal(`${label}: arrays of ${type} are not supported`);
 	}
 	const base = planBase(context, column);
 	if (!override) return base;
 	// Text is what decoding starts from.
 	const decoded = base.decode.filter((step) => step !== 'sqlc.asText');
-	const { type, from, decode, encode } = override;
-	const imports =
-		from === undefined ?
+	const { from, decode, encode } = override;
+	const imports = [
+		{ name: override.type, isType: true },
+		{ name: decode, isType: false },
+		{ name: encode, isType: false },
+	].flatMap(({ name, isType }): Import[] =>
+		from === undefined || name === undefined || builtIns.includes(name) ?
 			[]
-		:	[
-				{ from, name: type, isType: true },
-				...[decode, encode].flatMap((name) =>
-					name === undefined ? [] : [{ from, name, isType: false }],
-				),
-			];
+		:	[{ from, name, isType }],
+	);
 	return {
-		type,
+		type: override.type,
 		decode: decode === undefined ? decoded : [...decoded, decode],
 		assert: decode === undefined,
 		encode: encode === undefined ? base.encode : [encode, ...base.encode],
 		imports: [...base.imports.filter(({ isType }) => !isType), ...imports],
 	};
 }
+
+/** Never imported, so that a `from` can hold only the functions. */
+const builtIns = [
+	'any',
+	'bigint',
+	'boolean',
+	'null',
+	'number',
+	'object',
+	'string',
+	'symbol',
+	'undefined',
+	'unknown',
+	'BigInt',
+	'Boolean',
+	'Buffer',
+	'Date',
+	'Number',
+	'String',
+];
 
 function planBase(context: Context, column: Column): Scalar {
 	const type = column.type;
@@ -472,8 +497,23 @@ function findOverride(context: Context, column: Column): Override | undefined {
 	);
 }
 
-function importedNames(query: QueryPlan): string[] {
-	return queryImports('', query).map(({ name }) => name);
+const importedNames = (query: QueryPlan): string[] =>
+	queryImports('', query).map(({ name }) => name);
+
+/** The names of imports, once for each file they come from. */
+function distinctNames(imports: Import[]): string[] {
+	const keys = new Set(imports.map(({ from, name }) => `${name} ${from}`));
+	return [...keys].map((key) => key.slice(0, key.indexOf(' ')));
+}
+
+/** What the file of models uses from other files. */
+export function modelImports(models: string, model: Model): Import[] {
+	return model.fields.flatMap(({ scalar }) =>
+		scalar.imports.filter(
+			({ from, name, isType }) =>
+				from !== models && (isType || scalar.decode.includes(name)),
+		),
+	);
 }
 
 /** What a query's code uses from other files. */

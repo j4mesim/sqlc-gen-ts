@@ -53,6 +53,8 @@ type Setup = {
 	tables?: { rel: { name: string }; columns: ColumnInit[] }[];
 	enums?: { name: string; vals: string[] }[];
 	folder?: string;
+	schema?: string[];
+	paths?: string[];
 };
 
 function run(setup: Setup) {
@@ -60,6 +62,8 @@ function run(setup: Setup) {
 		settings: {
 			engine: setup.engine ?? 'postgresql',
 			codegen: { out: setup.folder ?? 'out' },
+			schema: setup.schema ?? [],
+			queries: setup.paths ?? [],
 		},
 		catalog: {
 			defaultSchema: 'public',
@@ -104,6 +108,40 @@ const refusals: [why: string, message: RegExp, setup: Setup][] = [
 		'arrays of box',
 		/arrays of box/,
 		one({ columns: [column('x', 'box', { isArray: true })] }),
+	],
+	[
+		'arrays of geometry',
+		/arrays of geometry/,
+		one({ columns: [column('x', 'geometry', { isArray: true })] }),
+	],
+	[
+		'to run away from the config',
+		/no schema\.sql or db in .*; run sqlc in the folder/,
+		{ schema: ['schema.sql', '*.sql'], paths: ['db'] },
+	],
+	[
+		'a type named like a table',
+		/models: two things would be named Team/,
+		{
+			tables: [{ rel: { name: 'team' }, columns: [column('x', 'text')] }],
+			...override([{ type: 'Team', from: './x', db_type: 'text' }]),
+		},
+	],
+	[
+		'one name from two files',
+		/team\.sql: two things would be named ID/,
+		{
+			...one({ columns: [column('x', 'text'), column('y', 'uuid')] }),
+			...override([
+				{ type: 'ID', from: './x', db_type: 'text' },
+				{ type: 'ID', from: './y', db_type: 'uuid' },
+			]),
+		},
+	],
+	[
+		'a decode named like a variable of ours',
+		/uses the name "text" itself/,
+		override([{ type: 'X', from: './x', decode: 'text', db_type: 'text' }]),
 	],
 	[
 		'sqlc.slice',
@@ -205,6 +243,18 @@ test('imports get the extension that was asked for', async () => {
 	assert.equal(await importOf({}), './sqlc');
 	assert.equal(await importOf({ import_extension: 'js' }), './sqlc.js');
 	assert.equal(await importOf({ import_extension: 'ts' }), './sqlc.ts');
+});
+
+test('built-in names are not imported', async () => {
+	const text = await textOf('team.sql.ts', {
+		...one({ columns: [column('x', 'numeric'), column('y', 'text')] }),
+		...override([
+			{ db_type: 'numeric', type: 'number', from: './x', decode: 'parse' },
+			{ db_type: 'text', type: 'Cents', from: './x', decode: 'Number' },
+		]),
+	});
+	assert.match(text, /import \{ type Cents, parse \} from/);
+	assert.match(text, /x: number;?/);
 });
 
 test('an override of a column wins over one of its type', async () => {

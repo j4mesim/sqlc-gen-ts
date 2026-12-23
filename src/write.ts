@@ -6,6 +6,7 @@ import {
 	type Import,
 	localName,
 	type Model,
+	modelImports,
 	type Part,
 	type Plan,
 	queryImports,
@@ -29,14 +30,9 @@ export function writePlan(plan: Plan): SourceFile[] {
 }
 
 function writeModels(plan: Plan): string {
-	const imports = plan.models
-		.flatMap(({ fields }) => fields)
-		.flatMap(({ scalar }) =>
-			scalar.imports.filter(
-				({ name, isType }) => isType || scalar.decode.includes(name),
-			),
-		)
-		.filter(({ from }) => from !== modelsPath(plan));
+	const imports = plan.models.flatMap((model) =>
+		modelImports(modelsPath(plan), model),
+	);
 	return blocks([
 		header,
 		writeImports(plan, imports),

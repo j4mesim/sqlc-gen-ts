@@ -5,7 +5,7 @@ import { Refusal } from './refusal.ts';
 export type Override = {
 	target: { dbType: string } | { column: string };
 	type: string;
-	/** Where to import `type`, `decode` and `encode` from. */
+	/** Where to import `type`, `decode` and `encode` from, unless built in. */
 	from: string | undefined;
 	/** Called with what the column would have been without the override. */
 	decode: string | undefined;
@@ -47,6 +47,18 @@ export function parseOptions(json: string): Options {
 	};
 }
 
+/** What generated functions call their own variables. */
+const generatedLocals = [
+	'client',
+	'item',
+	'params',
+	'row',
+	'rows',
+	'sqlc',
+	'text',
+	'value',
+];
+
 function parseOverride(value: unknown): Override {
 	const raw = fields('an override', value, [
 		'db_type',
@@ -69,6 +81,12 @@ function parseOverride(value: unknown): Override {
 	[...(from === undefined ? [] : [type]), decode, encode].forEach((name) => {
 		if (name === undefined || isIdentifier(name)) return;
 		throw new Refusal(`override: "${name}" is not a name to import or call`);
+	});
+	[decode, encode].forEach((name) => {
+		if (name === undefined || !generatedLocals.includes(name)) return;
+		throw new Refusal(
+			`override: generated code uses the name "${name}" itself; rename yours`,
+		);
 	});
 	if (dbType !== undefined && column === undefined) {
 		return { target: { dbType }, type, from, decode, encode };

@@ -51,7 +51,7 @@ sql:
               decode: BigInt
 ```
 
-Run `sqlc generate` in the folder of `sqlc.yaml`: `out` is found from the working directory. The generated files need only `pg` and `@types/pg`. [`example/`](example) has every feature, and [its tests](test/example.test.ts) call every query.
+Run `sqlc generate` in the folder of `sqlc.yaml`, not with `-f` from another: a plugin isn't told where the config is, and needs it to find your Prettier config. The generated files need only `pg` and `@types/pg`. [`example/`](example) has every feature, and [its tests](test/example.test.ts) call every query.
 
 ## What you get
 
@@ -62,7 +62,7 @@ Run `sqlc generate` in the folder of `sqlc.yaml`: `out` is found from the workin
 | `:exec` | nothing |
 | `:execrows` | how many rows changed |
 
-- A query that returns a whole table gives that table's type. Any other gives `<Query>Row`, or the bare value when there is one column.
+- A query that returns a whole table gives that table's type. Any other gives `<Query>Row`. One column gives the bare value, even when it is the table's only one.
 - `sqlc.embed` and `sqlc.narg` work. For a list, write `= any(@ids::uuid[])`.
 - A query may be called `Delete`: `import * as author from './db/author.sql'`, then `author.delete(pool)`.
 - Two columns with one name become `id` and `id2`.
@@ -85,7 +85,7 @@ Run `sqlc generate` in the folder of `sqlc.yaml`: `out` is found from the workin
 
 - **`overrides`** replace a type, for every column of a `db_type` or for one `column` (`table.column`). In an array column, they apply to each item.
   - `type`: the TypeScript type.
-  - `from`: where to import it from, as written in the generated files. Leave it out for a global.
+  - `from`: where to import `type`, `decode` and `encode` from, as written in the generated files. Built-in names such as `number`, `Date` and `BigInt` are never imported.
   - `decode`: a function that is given what the column would have been without the override. Without one, the value is only asserted to be a `type`.
   - `encode`: the way back, for parameters.
 - **`import_extension`**: `none` (default), `js` or `ts`, for imports between generated files.
@@ -94,10 +94,13 @@ Run `sqlc generate` in the folder of `sqlc.yaml`: `out` is found from the workin
 
 ## Good to know
 
-- sqlc sometimes says a column is never null when it can be, as with `max(...)::integer` over no rows. That row throws.
+- sqlc sometimes says a column is never null when it can be, as with `max(...)::integer` over no rows. That row throws. So does a scalar subquery that finds nothing.
+- `sqlc.embed` of a table after `left join` throws for a row without a match, and so can columns of a `left join lateral`: sqlc doesn't say that they can be null. List the columns instead of the embed.
 - An array that holds a null throws: sqlc doesn't say when one can.
 - An override of a `column` reaches a parameter only when sqlc knows its column, as in `where author = @author`. It doesn't in `any(@authors::uuid[])`.
 - `infinity` doesn't fit in a `Date` and throws. Override `timestamptz` if you store it.
+- Dates and times need PostgreSQL's `DateStyle` to be ISO, which is the default.
+- Arrays of an extension's type are read as split by commas. The known exceptions, `box`, `geometry` and `geography`, are refused.
 - Refused, with the query's name: `:copyfrom`, `:batch*`, `:execresult`, `:execlastid`, arrays of arrays, and values whose type sqlc can't tell.
 
 ## Work on it

@@ -38,7 +38,6 @@ src/plan.ts	column.name === own?.name &&	own !== undefined &&	a table's columns 
 src/plan.ts	sameTable(context, column.table, table.rel) &&	(sameTable(context, column.table, table.rel) || true) &&	another table with the same columns is that table
 src/plan.ts	query.columns.length === table.columns.length &&	query.columns.length !== 0 &&	a table's first columns are that table
 src/plan.ts	column.arrayDims > 1	column.arrayDims > 9	arrays of arrays pass
-src/plan.ts	normalizeType(name) === 'box'	name === ''	arrays of box pass
 src/plan.ts	nullable: !column.notNull	nullable: false	nothing is nullable
 src/plan.ts	encode === undefined ? base.encode : [encode, ...base.encode]	base.encode	an override's encode isn't called
 src/plan.ts	decode === undefined ? decoded : [...decoded, decode]	decoded	an override's decode isn't called
@@ -76,3 +75,9 @@ runtime/sqlc.ts	} else if (piece === '{') {	} else if (piece === '{{') {	arrays 
 runtime/sqlc.ts	year > 0 ? '' : ' BC'	''	years BC are sent as years AD
 runtime/sqlc.ts	year > 0 ? year : 1 - year	year	a year BC is sent with a sign
 runtime/sqlc.ts	.padStart(4, '0')	∅	year 1 is sent as one digit
+src/plan.ts	['box', 'geometry', 'geography']	['box']	arrays of geometry pass
+src/plan.ts	|| builtIns.includes(name) ?	|| builtIns.includes(`${name} `) ?	number is imported
+src/plan.ts	`${name} ${from}`	`${name} `	one name from two files passes
+src/plan.ts	from !== models && (	from === models && (	a type named like a table passes
+src/options.ts	!generatedLocals.includes(name)	generatedLocals.length === 0	a decode named like a variable of ours passes
+src/generate.ts	plain.length === 0 ||	plain.length >= 0 ||	sqlc can run away from its config
