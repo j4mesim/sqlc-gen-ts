@@ -12,6 +12,7 @@ import type {
 	GenerateRequest,
 	Identifier,
 	Query,
+	Schema,
 } from './proto/codegen_pb.ts';
 import { Refusal } from './refusal.ts';
 
@@ -134,6 +135,7 @@ export function createPlan(request: GenerateRequest, options: Options): Plan {
 			return { schema: schema.name, name: found.name, plan };
 		}),
 	);
+	refuseUnknownColumns(options.overrides, schemas, defaultSchema);
 	const isUsed = (rel: Identifier, columns: Column[]) =>
 		request.queries.some(
 			(query) =>
@@ -189,7 +191,10 @@ export function createPlan(request: GenerateRequest, options: Options): Plan {
 	]);
 	const usedEnums = enums
 		.map(({ plan }) => plan)
-		.filter(({ type }) => !options.omitUnusedModels || used.has(type));
+		.filter(
+			({ type, decode }) =>
+				!options.omitUnusedModels || used.has(type) || used.has(decode),
+		);
 	refuseRepeats('models', [
 		'sqlc',
 		...usedEnums.flatMap((item) => [item.type, item.constant, item.decode]),
@@ -217,6 +222,29 @@ export function createPlan(request: GenerateRequest, options: Options): Plan {
 	};
 }
 
+/** A misspelled column would otherwise go unnoticed. */
+function refuseUnknownColumns(
+	overrides: Override[],
+	schemas: Schema[],
+	defaultSchema: string,
+) {
+	const known = schemas.flatMap((schema) =>
+		schema.tables.flatMap(({ rel, columns }) =>
+			columns.flatMap(({ name }) => [
+				`${schema.name}.${rel?.name}.${name}`,
+				...(schema.name === defaultSchema ? [`${rel?.name}.${name}`] : []),
+			]),
+		),
+	);
+	overrides.forEach(({ target }) => {
+		if (!('column' in target) || known.includes(target.column)) return;
+		throw new Refusal(
+			`override: there is no column ${target.column}; ` +
+				'write table.column, or schema.table.column',
+		);
+	});
+}
+
 export const extension = (kind: Options['importExtension']): string =>
 	kind === 'none' ? '' : `.${kind}`;
 
@@ -228,7 +256,7 @@ function planQuery(context: Context, tables: Table[], query: Query): QueryPlan {
 	const slice = columns.find((column) => column.isSqlcSlice);
 	if (slice && !context.engine.hasSlices) {
 		throw new Refusal(
-			`${query.name}: use "= any(@${slice.name}::type[])" for a list; ` +
+			`${query.name}: use "= any(@${slice.name}::${slice.type?.name}[])" for a list; ` +
 				'sqlc.slice is not for PostgreSQL',
 		);
 	}
@@ -411,7 +439,10 @@ function planScalar(
 	if (array && context.engine.refusedArrays.includes(type)) {
 		throw new Refusal(`${label}: arrays of ${type} are not supported`);
 	}
-	const base = planBase(context, label, column, override !== undefined);
+	const base =
+		override?.raw ?
+			rawValue(context.engine)
+		:	planBase(context, label, column, override !== undefined);
 	if (!override) return base;
 	// Where every value is text, a text needs no step.
 	const decoded = base.decode.filter(
@@ -429,8 +460,8 @@ function planScalar(
 	);
 	return {
 		type: override.type,
-		decode: decode === undefined ? decoded : [...decoded, decode],
-		assert: decode === undefined,
+		decode: decode === undefined ? base.decode : [...decoded, decode],
+		assert: decode === undefined && override.type !== base.type,
 		encode: encode === undefined ? base.encode : [encode, ...base.encode],
 		imports: [...base.imports.filter(({ isType }) => !isType), ...imports],
 	};
@@ -441,6 +472,15 @@ const isUntyped = (name: string): boolean =>
 	['', 'any', 'anyelement', 'anyarray', 'unknown', 'record'].includes(
 		name.replace(/^pg_catalog\./, ''),
 	);
+
+/** What the driver gives, for an override to turn into its type. */
+const rawValue = ({ isText }: Engine): Scalar => ({
+	type: isText ? 'string' : 'sqlc.Value',
+	decode: isText ? ['sqlc.asText'] : [],
+	assert: false,
+	encode: [],
+	imports: [],
+});
 
 /** Never imported, so that a `from` can hold only the functions. */
 const builtIns = [
@@ -468,13 +508,7 @@ function planBase(
 	column: Column,
 	isOverridden: boolean,
 ): Scalar {
-	const type = column.type;
-	const schema = type?.schema || context.defaultSchema;
-	const found = context.enums.find(
-		(item) =>
-			(item.name === type?.name && item.schema === schema) ||
-			`${item.schema}.${item.name}` === type?.name,
-	)?.plan;
+	const found = findEnum(context, column)?.plan;
 	if (found) {
 		return {
 			type: found.type,
@@ -489,12 +523,9 @@ function planBase(
 	}
 	const scalar = context.engine.scalar(column);
 	if (!scalar) {
-		// The override gets what the driver gives.
-		if (isOverridden) {
-			return { type: '', decode: [], assert: false, encode: [], imports: [] };
-		}
+		if (isOverridden) return rawValue(context.engine);
 		throw new Refusal(
-			`${label}: no TypeScript type for ${type?.name}; add an override`,
+			`${label}: no TypeScript type for ${column.type?.name}; add an override`,
 		);
 	}
 	return {
@@ -507,27 +538,50 @@ function planBase(
 	};
 }
 
-/** An override of the column itself wins over one of its type. */
+/**
+ * An override of the column itself wins over one of its type. Without a schema,
+ * a name is one in the default schema.
+ */
 function findOverride(context: Context, column: Column): Override | undefined {
-	const table = column.table;
-	const name = column.originalName || column.name;
-	const paths =
+	const { defaultSchema, overrides } = context;
+	const withSchema = (schema: string, name: string) =>
+		schema === '' || schema === defaultSchema ?
+			[name, `${defaultSchema}.${name}`]
+		:	[`${schema}.${name}`];
+	const { table, type } = column;
+	const columnNames =
 		table ?
-			[
-				`${table.name}.${name}`,
-				`${table.schema || context.defaultSchema}.${table.name}.${name}`,
-			]
+			withSchema(
+				table.schema,
+				`${table.name}.${column.originalName || column.name}`,
+			)
 		:	[];
-	const { overrides, engine } = context;
-	const type = engine.normalizeType(column.type?.name ?? '');
+	const { normalizeType } = context.engine;
+	const found = findEnum(context, column);
+	const typeNames =
+		found ?
+			withSchema(found.schema, found.name)
+		:	[normalizeType(type?.name ?? '')];
 	return (
 		overrides.find(
-			({ target }) => 'column' in target && paths.includes(target.column),
+			({ target }) => 'column' in target && columnNames.includes(target.column),
 		) ??
 		overrides.find(
 			({ target }) =>
-				'dbType' in target && engine.normalizeType(target.dbType) === type,
+				'dbType' in target &&
+				(typeNames.includes(target.dbType) ||
+					(!found && typeNames.includes(normalizeType(target.dbType)))),
 		)
+	);
+}
+
+/** sqlc puts an enum's schema apart, or in its name. */
+function findEnum({ enums, defaultSchema }: Context, { type }: Column) {
+	const schema = type?.schema || defaultSchema;
+	return enums.find(
+		(item) =>
+			(item.name === type?.name && item.schema === schema) ||
+			`${item.schema}.${item.name}` === type?.name,
 	);
 }
 

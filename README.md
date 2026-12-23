@@ -88,6 +88,9 @@ Run `sqlc generate` in the folder of `sqlc.yaml`, not with `-f` from another: a 
   - `from`: where to import `type`, `decode` and `encode` from, as written in the generated files. Built-in names such as `number`, `Date` and `BigInt` are never imported.
   - `decode`: a function that is given what the column would have been without the override. Without one, the value is only asserted to be a `type`.
   - `encode`: the way back, for parameters.
+  - `raw: true`: skips the usual conversion, so `decode` is given PostgreSQL's text and `encode` returns what is sent.
+
+  A table or an enum outside the default schema is written with its schema, as in `archive.sample.ids`.
 - **`import_extension`**: `none` (default), `js` or `ts`, for imports between generated files.
 - **`omit_unused_models`**: `true` writes only the tables and enums that a query returns. Use it with one `sql` block for each part of an app.
 - **`initialisms`**: words written in capitals. With `[url]`, `image_url` becomes `imageURL`.
@@ -95,10 +98,13 @@ Run `sqlc generate` in the folder of `sqlc.yaml`, not with `-f` from another: a 
 ## Good to know
 
 - sqlc sometimes says a column is never null when it can be, as with `max(...)::integer` over no rows. That row throws. So does a scalar subquery that finds nothing.
+- sqlc guesses the type of some expressions wrong, as with `nullif(...)` and sums of a `bigint`. When the value doesn't fit the type, the row throws. A cast fixes it.
+- An override of a `column` is lost through a CTE, where sqlc no longer says which column it was.
+- Embedding one table twice gives `author` and `author2`; sqlc doesn't pass on the aliases.
 - `sqlc.embed` of a table after `left join` throws for a row without a match, and so can columns of a `left join lateral`: sqlc doesn't say that they can be null. List the columns instead of the embed.
 - An array that holds a null throws: sqlc doesn't say when one can.
 - An override of a `column` reaches a parameter only when sqlc knows its column, as in `where author = @author`. It doesn't in `any(@authors::uuid[])`.
-- `infinity` doesn't fit in a `Date` and throws. Override `timestamptz` if you store it.
+- `infinity` doesn't fit in a `Date` and throws. If you store it, or need microseconds, override `timestamptz` with `type: string` and `raw: true`.
 - Dates and times need PostgreSQL's `DateStyle` to be ISO, which is the default.
 - Arrays of an extension's type are read as split by commas. The known exceptions, `box`, `geometry` and `geography`, are refused.
 - Refused, with the query's name: `:copyfrom`, `:batch*`, `:execresult`, `:execlastid`, arrays of arrays, and values whose type sqlc can't tell.

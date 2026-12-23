@@ -10,6 +10,8 @@ export type Override = {
 	/** Called with what the column would have been without the override. */
 	decode: string | undefined;
 	encode: string | undefined;
+	/** Whether to skip our own conversion, and give `decode` the text itself. */
+	raw: boolean;
 };
 
 export type ImportExtension = 'none' | 'js' | 'ts';
@@ -66,7 +68,12 @@ function parseOverride(value: unknown): Override {
 		'from',
 		'decode',
 		'encode',
+		'raw',
 	]);
+	const { raw: isRaw = false } = raw;
+	if (typeof isRaw !== 'boolean') {
+		throw new Refusal("an override's raw must be true or false");
+	}
 	const text = (key: string) => {
 		const found = raw[key];
 		if (found === undefined) return undefined;
@@ -88,10 +95,10 @@ function parseOverride(value: unknown): Override {
 		);
 	});
 	if (dbType !== undefined && column === undefined) {
-		return { target: { dbType }, type, from, decode, encode };
+		return { target: { dbType }, type, from, decode, encode, raw: isRaw };
 	}
 	if (column !== undefined && dbType === undefined) {
-		return { target: { column }, type, from, decode, encode };
+		return { target: { column }, type, from, decode, encode, raw: isRaw };
 	}
 	throw new Refusal(`the override to ${type} needs either db_type or column`);
 }

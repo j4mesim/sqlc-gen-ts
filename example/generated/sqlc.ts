@@ -79,6 +79,10 @@ export function asNumber(text: string): number {
 	if (text === '' || (Number.isNaN(number) && text !== 'NaN')) {
 		throw new DecodeError(`"${text}" is not a number`);
 	}
+	// sqlc calls some sums of a bigint an integer.
+	if (/^-?\d+$/.test(text) && !Number.isSafeInteger(number)) {
+		throw new DecodeError(`${text} is too large for a number`);
+	}
 	return number;
 }
 

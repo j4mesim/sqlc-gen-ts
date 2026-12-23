@@ -6,7 +6,8 @@
 #   bash scripts/build-and-test.sh mutants [TEXT]   the same tests against each deliberate bug in scripts/mutants.txt,
 #                                                    or only those described with TEXT
 #
-# PostgreSQL is a throwaway container. DATABASE_URL names one to use instead; its tables are emptied.
+# PostgreSQL is a throwaway container. DATABASE_URL names one to use instead; its public and
+# archive schemas are DROPPED.
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -21,7 +22,10 @@ trap '[[ -z $container ]] || docker stop -t 0 "$container" >/dev/null' EXIT
 
 start_postgres() {
 	if [[ -n ${DATABASE_URL:-} ]]; then
-		psql "$DATABASE_URL" -q -v ON_ERROR_STOP=1 <"$root/example/schema.sql"
+		{
+			echo "drop schema if exists public, archive cascade; create schema public;"
+			cat "$root/example/schema.sql"
+		} | psql "$DATABASE_URL" -q -v ON_ERROR_STOP=1
 		return
 	fi
 	container=$(docker run -d --rm -e POSTGRES_PASSWORD=postgres -p 127.0.0.1::5432 postgres:18-alpine)

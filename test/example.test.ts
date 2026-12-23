@@ -251,6 +251,25 @@ test('random texts survive an array', async () => {
 	assert.deepEqual(await sample.selectTexts(pool, { texts }), texts);
 });
 
+test('an expression that sqlc gives the wrong type is an error', async () => {
+	await insertAuthor('t or f');
+	await assert.rejects(sample.selectNoBoolean(pool), /is not a boolean/);
+	await sample.insertSample(pool, {
+		sample: 3,
+		flags: [],
+		numbers: [9007199254740992n],
+		ratios: [],
+		blobs: [],
+		genres: [],
+		moments: [],
+		documents: [],
+		ids: null,
+	});
+	await assert.rejects(sample.selectNextNumber(pool), {
+		message: '9007199254740993 is too large for a number',
+	});
+});
+
 test('array items of many megabytes survive', async () => {
 	const blobs = [Buffer.alloc(20_000_000, 1), Buffer.from([2])];
 	const found = await sample.selectBlobs(pool, { blobs });
