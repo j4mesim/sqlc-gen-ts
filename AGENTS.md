@@ -9,3 +9,4 @@
 - A new check gets a line in `scripts/mutants.txt` that removes it. Why: a check no test notices can be lost silently.
 - `src/proto/codegen_pb.ts` is `npm run proto`'s output for `codegen.proto`, copied from sqlc 1.31.1. CI regenerates it and the examples, and fails on any difference.
 - Verify with `bash scripts/build-and-test.sh`, and with `mutants` when `src/` or `runtime/` changed.
+- A new limitation goes in the README's `## Limitations`, near the top, as one short bullet. Why: readers decide by it, so it mustn't be buried.
