@@ -74,17 +74,11 @@ function mysqlScalar(name: string): EngineScalar | undefined {
 
 // Strings, quoted names and comments come first, as a ? in them is text.
 const marks =
-	/'(?:[^'\\]|\\[^])*'|"(?:[^"\\]|\\[^])*"|`[^`]*`|#[^\n]*|--(?=\s)[^\n]*|\/\*SLICE:([^*]*)\*\/\?|\/\*[^]*?\*\/|\?()/g;
+	/'(?:[^'\\]|\\[^])*'|"(?:[^"\\]|\\[^])*"|`[^`]*`|#[^\n]*|--(?=\s)[^\n]*|\/\*SLICE:([^*]*)\*\/\?|\/\*[^]*?\*\/|\?()|(sqlc\.n?arg\([^)]*\))/gi;
 
 /** sqlc lists the parameters in the order of the text, without numbers in it. */
-function place({ name, text, params }: Query) {
-	const lost = /\bsqlc\.(?:n?arg|slice)\([^)]*\)/.exec(text);
-	if (lost) {
-		throw new Refusal(
-			`${name}: sqlc leaves ${lost[0]} in the SQL, as it does in some places ` +
-				'such as `with`; move it, or write a ? there',
-		);
-	}
+function place(query: Query) {
+	const { name, params } = query;
 	// One in a `between` is listed several times.
 	const columns = params
 		.filter(
@@ -93,7 +87,7 @@ function place({ name, text, params }: Query) {
 		)
 		.flatMap(({ column }) => column ?? []);
 	let count = 0;
-	const placed = placeMarks(text, marks, ({ slice }) => {
+	const placed = placeMarks(query, marks, ({ slice }) => {
 		const column = columns[count];
 		count += 1;
 		if (!column || (slice ?? column.name) !== column.name) {

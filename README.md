@@ -151,6 +151,7 @@ Only MySQL:
 Only SQLite:
 
 - better-sqlite3 is the only driver. Others, such as `node:sqlite` and D1, don't take the same calls.
+- sqlc 1.31.1 loses some parameters: those of `on conflict` (use `excluded`), and all but the first of `in (?, ?)`. Those queries are refused.
 - A `?` without a number beside `sqlc.slice` is refused, because sqlc numbers them wrong. Name every parameter.
 - Each item of a list is a parameter, and SQLite takes 32766 of them. For more, pass one JSON text to `json_each`.
 - A `date` column that holds nothing but a year, or seconds since 1970, holds a number and throws. Override it with `raw: true`.

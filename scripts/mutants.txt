@@ -121,7 +121,6 @@ src/mysql.ts	name === 'tinyint' && length === 1 ? 'bool' : name	name === 'tinyin
 src/mysql.ts	.replace(/ (un)?signed$/, '')	∅	a cast to signed is refused
 src/mysql.ts	Buffer.byteLength(value)	value.length	an enum with an accent is a set
 src/mysql.ts	length > Math.max	length < 0 * Math.max	a set is an enum
-src/mysql.ts	if (lost) {	if (lost?.[0] === '') {	sqlc.arg that sqlc left in the SQL is sent
 src/mysql.ts	params.findIndex((param) => param.number === number) === index,	params.findIndex((param) => param.number === number) >= 0 && index >= 0,	a parameter in a between is sent three times
 src/mysql.ts	(slice ?? column.name) !== column.name	slice === ''	a list takes another parameter's place
 src/mysql.ts	if (count === columns.length) return placed;	if (count >= 0) return placed;	a parameter without a mark passes
@@ -134,3 +133,4 @@ src/mysql.ts	#[^\n]*|	∅	a ? after # is a parameter
 src/mysql.ts	--(?=\s)	--	minus minus is always a comment on MySQL
 src/plan.ts	if (!context.engine.hasInsertID) {	if (query.name === '') {	:execlastid passes where there is returning
 src/plan.ts	return [...ofParams, ...ofScalar(query.command.id)];	return ofParams;	an id's override isn't imported
+src/place.ts	if (lost !== undefined) {	if (lost === '') {	a parameter that sqlc left in the SQL is sent

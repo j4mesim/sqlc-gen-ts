@@ -212,8 +212,8 @@ const refusals: [why: string, message: RegExp, setup: Setup][] = [
 	],
 	[
 		'a parameter that sqlc left in the SQL',
-		/SelectAll: sqlc leaves sqlc\.arg\(id\) in the SQL/,
-		mysql('select name from team where id = sqlc.arg(id)', []),
+		/SelectAll: sqlc loses the parameter sqlc\.arg\(id\)/,
+		mysql("select 'sqlc.arg(x)', sqlc.arg(id)", []),
 	],
 	[
 		'more marks than parameters',
@@ -237,6 +237,27 @@ const refusals: [why: string, message: RegExp, setup: Setup][] = [
 			column('a', 'int', { isNamedParam: true }),
 			column('a', 'text', { isNamedParam: true }),
 		]),
+	],
+	[
+		'an argument that sqlc left in the SQL',
+		/SelectAll: sqlc loses the parameter sqlc\.arg\(id\)/,
+		{ engine: 'sqlite', ...one({ text: "select '@a', sqlc.arg(id)" }) },
+	],
+	[
+		'a name that sqlc left in the SQL',
+		/SelectAll: sqlc loses the parameter @id/,
+		{ engine: 'sqlite', ...one({ text: "select '@a', @id" }) },
+	],
+	[
+		'a parameter that sqlc does not list',
+		/SelectAll: sqlc loses the parameter \?2/,
+		{
+			engine: 'sqlite',
+			...one({
+				text: 'select ?, ?',
+				params: [{ number: 1, column: column('a', 'text') }],
+			}),
+		},
 	],
 	['an unknown option', /unknown "overides"/, { options: { overides: [] } }],
 	[
@@ -432,6 +453,11 @@ test('a row is a table only when it matches exactly', async () => {
 	const other = { table: { name: 'other' } };
 	assert.equal(await typeOf([id, name, note]), 'Team');
 	assert.equal(await typeOf([id]), 'string');
+	const lone = await textOf('team.sql.ts', {
+		tables: [{ rel: { name: 'team' }, columns: [column('team', 'uuid')] }],
+		queries: [select({ columns: [id] })],
+	});
+	assert.match(lone, /Promise<string\[\]>/);
 	const rows = {
 		'in another order': [id, note, name],
 		'with one more': [id, name, note, note],
