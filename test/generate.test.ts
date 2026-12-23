@@ -592,14 +592,14 @@ test("sqlc's quirks with MySQL's parameters", async () => {
 				...between,
 				// Numbers follow no order.
 				{ number: 9, column: named('low', 'int', { notNull: false }) },
-				{ number: 5, column: column('low', 'int') },
+				{ number: 5, column: column('low', 'text') },
 				{ number: 4, column: column('low', 'int') },
 			],
 		}),
 	});
 	assert.match(
 		text,
-		/low: number;\s*high: number;\s*low2: number;\s*low3: number/,
+		/low: number;\s*high: number;\s*low2: string;\s*low3: number/,
 	);
 	const sent = [...text.matchAll(/params\.(\w+)/g)].map(([, name]) => name);
 	assert.deepEqual(sent, ['low', 'high', 'low', 'low2', 'low3']);
@@ -607,13 +607,14 @@ test("sqlc's quirks with MySQL's parameters", async () => {
 
 test('what MySQL has instead of booleans and sets', async () => {
 	const labels = column('labels', 'team_labels', { length: 8 });
-	const size = column('size', 'team_size', { length: 5 });
+	// In bytes, of which an é has two.
+	const size = column('size', 'team_size', { length: 8 });
 	const setup = {
 		engine: 'mysql',
 		tables: [{ rel: { name: 'team' }, columns: [labels, size] }],
 		enums: [
 			{ name: 'team_labels', vals: ['new', 'sale'] },
-			{ name: 'team_size', vals: ['small', 'big'] },
+			{ name: 'team_size', vals: ['modéré', 'big'] },
 		],
 	};
 	const text = await textOf('models.ts', setup);
@@ -643,6 +644,7 @@ test('what MySQL has instead of booleans and sets', async () => {
 	});
 	assert.match(id, /Promise<Big>/);
 	assert.match(id, / as Big/);
+	assert.match(id, /import type \{ Big \} from/);
 });
 
 test('a list is never null, though its column can be', async () => {
