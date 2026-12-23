@@ -23,6 +23,7 @@ jobs:
       - run: bash scripts/setup.sh
       - name: generated files are what the generators write
         run: |
+          root=$PWD
           source scripts/versions.sh
           npm run proto
           npm run build
