@@ -9,7 +9,7 @@ const normalizeType = (name: string): string =>
 
 /** SQLite takes any name as a type. These are the ones sqlc knows. */
 function scalar(name: string): EngineScalar | undefined {
-	switch (normalizeType(name)) {
+	switch (name) {
 		case 'int':
 		case 'integer':
 		case 'tinyint':
@@ -103,8 +103,11 @@ export const sqlite: Engine = {
 	defaultSchema: 'main',
 	castHint: 'cast(... as text)',
 	hasSlices: true,
+	hasInsertID: false,
 	normalizeType,
-	scalar: ({ type }) => scalar(type?.name ?? ''),
+	typeOf: ({ type }) => normalizeType(type?.name ?? ''),
+	scalar,
+	isSet: () => false,
 	refusedArrays: [],
 	place,
 };

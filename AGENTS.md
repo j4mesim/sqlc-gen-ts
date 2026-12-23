@@ -1,8 +1,8 @@
 # sqlc-gen-typescript
 
 - `src/plan.ts` turns sqlc's request into a `Plan`, with every refusal. `src/write.ts` turns the plan into TypeScript, with none. `src/format.ts` runs the project's Prettier over it.
-- All that differs between databases is an `Engine` (`src/engine.ts`): `src/postgres.ts` and `src/sqlite.ts`. Why: `plan.ts` and `write.ts` then need no `if` for a database.
-- The files in `runtime/` that an `Engine` names become one `sqlc.ts` in every output folder. They import only types, from `pg`. Why: generated code needs no package of ours.
+- All that differs between databases is an `Engine` (`src/engine.ts`): `src/postgres.ts`, `src/mysql.ts` and `src/sqlite.ts`. Why: `plan.ts` and `write.ts` then need no `if` for a database.
+- The files in `runtime/` that an `Engine` names become one `sqlc.ts` in every output folder. They import only types, from the driver. Why: generated code needs no package of ours.
 - Columns are decoded by their type from what the database sent, never by a driver's settings. Why: those are global, so any app can change them.
 - `example/*/generated/` is output. Change `src/`, `npm run build`, then `sqlc generate` in `example/`.
 - A new feature gets a query in `example/` and a test that runs it. Why: text that looks right can still fail to compile, or come back wrong.

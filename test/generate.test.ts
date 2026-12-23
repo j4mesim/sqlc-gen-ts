@@ -26,6 +26,8 @@ type ColumnInit = MessageInitShape<typeof ColumnSchema>;
 type QueryInit = MessageInitShape<typeof QuerySchema>;
 
 type ColumnMore = {
+	length?: number;
+	isNamedParam?: boolean;
 	notNull?: boolean;
 	isArray?: boolean;
 	arrayDims?: number;
@@ -204,6 +206,39 @@ const refusals: [why: string, message: RegExp, setup: Setup][] = [
 		},
 	],
 	[
+		':execlastid where there is returning',
+		/:execlastid is only for MySQL; use :one with returning/,
+		one({ cmd: ':execlastid' }),
+	],
+	[
+		'a parameter that sqlc left in the SQL',
+		/SelectAll: sqlc loses the parameter sqlc\.arg\(id\)/,
+		mysql("select 'sqlc.arg(x)', sqlc.arg(id)", []),
+	],
+	[
+		'more marks than parameters',
+		/SelectAll: sqlc doesn't list parameter 2/,
+		mysql('select ?, ?', [column('a', 'int')]),
+	],
+	[
+		'more parameters than marks',
+		/sqlc lists 2 parameters, but the SQL has 1/,
+		mysql('select ?', [column('a', 'int'), column('b', 'int')]),
+	],
+	[
+		'a list that is not where sqlc says',
+		/sqlc doesn't list parameter 1/,
+		mysql('select /*SLICE:b*/?', [column('a', 'int', { isSqlcSlice: true })]),
+	],
+	[
+		'one name for two types',
+		/SelectAll: a has several types; give it a name for each/,
+		mysql('select ?, ?', [
+			column('a', 'int', { isNamedParam: true }),
+			column('a', 'text', { isNamedParam: true }),
+		]),
+	],
+	[
 		'an argument that sqlc left in the SQL',
 		/SelectAll: sqlc loses the parameter sqlc\.arg\(id\)/,
 		{ engine: 'sqlite', ...one({ text: "select '@a', sqlc.arg(id)" }) },
@@ -272,6 +307,14 @@ const refusals: [why: string, message: RegExp, setup: Setup][] = [
 
 function one(query: QueryInit): Setup {
 	return { queries: [select(query)] };
+}
+
+function mysql(text: string, columns: ColumnInit[]): Setup {
+	const params = columns.map((column, index) => ({
+		number: index + 1,
+		column,
+	}));
+	return { engine: 'mysql', ...one({ text, params }) };
 }
 
 function override(overrides: unknown): Setup {
@@ -532,6 +575,76 @@ test('a ? in a string, a name or a comment is no parameter', async () => {
 		/\[\s*params\.second,\s*params\.first,\s*params\.second,?\s*\]/,
 	);
 	assert.match(text, /second: string;\s*first: string/);
+});
+
+test("sqlc's quirks with MySQL's parameters", async () => {
+	const named = (name: string, type: string, more: ColumnMore = {}) =>
+		column(name, type, { isNamedParam: true, ...more });
+	const between = [1, 1, 2, 2].map((number) => ({
+		number,
+		column: named(number === 1 ? 'low' : 'high', 'int'),
+	}));
+	const text = await textOf('team.sql.ts', {
+		engine: 'mysql',
+		...one({
+			text: "select 'a\\\\'?' -- ?\nbetween ? and ? # it's ?\n, ? > 1--?, ?",
+			params: [
+				...between,
+				// Numbers follow no order.
+				{ number: 9, column: named('low', 'int', { notNull: false }) },
+				{ number: 5, column: column('low', 'text') },
+				{ number: 4, column: column('low', 'int') },
+			],
+		}),
+	});
+	assert.match(
+		text,
+		/low: number;\s*high: number;\s*low2: string;\s*low3: number/,
+	);
+	const sent = [...text.matchAll(/params\.(\w+)/g)].map(([, name]) => name);
+	assert.deepEqual(sent, ['low', 'high', 'low', 'low2', 'low3']);
+});
+
+test('what MySQL has instead of booleans and sets', async () => {
+	const labels = column('labels', 'team_labels', { length: 8 });
+	// In bytes, of which an é has two.
+	const size = column('size', 'team_size', { length: 8 });
+	const setup = {
+		engine: 'mysql',
+		tables: [{ rel: { name: 'team' }, columns: [labels, size] }],
+		enums: [
+			{ name: 'team_labels', vals: ['new', 'sale'] },
+			{ name: 'team_size', vals: ['modéré', 'big'] },
+		],
+	};
+	const text = await textOf('models.ts', setup);
+	assert.match(text, /labels: string;/);
+	assert.match(text, /size: TeamSize\b/);
+	assert.doesNotMatch(text, /TeamLabels/);
+	const query = await textOf('team.sql.ts', {
+		engine: 'mysql',
+		...one({
+			columns: [
+				column('a', 'tinyint', { length: 1 }),
+				column('b', 'tinyint', { length: 4 }),
+				column('c', 'bigint unsigned'),
+			],
+		}),
+		...override([
+			{ db_type: 'boolean', type: 'Bool', from: './x' },
+			{ db_type: 'tinyint', type: 'Tiny', from: './x' },
+			{ db_type: 'bigint', type: 'Big', from: './x' },
+		]),
+	});
+	assert.match(query, /a: Bool;\s*b: Tiny;\s*c: Big\b/);
+	const id = await textOf('team.sql.ts', {
+		engine: 'mysql',
+		...one({ cmd: ':execlastid' }),
+		...override([{ db_type: 'bigint', type: 'Big', from: './x' }]),
+	});
+	assert.match(id, /Promise<Big>/);
+	assert.match(id, / as Big/);
+	assert.match(id, /import type \{ Big \} from/);
 });
 
 test('a list is never null, though its column can be', async () => {

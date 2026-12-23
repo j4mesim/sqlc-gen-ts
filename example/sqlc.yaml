@@ -30,6 +30,18 @@ sql:
             - db_type: bigint
               type: bigint
               decode: BigInt
+  - engine: mysql
+    schema: mysql/schema.sql
+    queries: mysql/queries
+    codegen:
+      - plugin: ts
+        out: mysql/generated
+        options:
+          import_extension: ts
+          overrides:
+            - column: book.sold
+              type: bigint
+              decode: BigInt
   - engine: sqlite
     schema: sqlite/schema.sql
     queries: sqlite/queries

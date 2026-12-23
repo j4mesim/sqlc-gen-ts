@@ -43,7 +43,7 @@ src/plan.ts	encode === undefined ? base.encode : [encode, ...base.encode]	base.e
 src/plan.ts	[...decoded, decode]	decoded	an override's decode isn't called
 src/plan.ts	(item.name === type?.name && item.schema === schema)	(item.name === '' && item.schema === schema)	enums are plain strings
 src/plan.ts	columnNames.includes(target.column)	columnNames.includes(`${target.column} `)	overrides of a column do nothing
-src/plan.ts	typeNames.includes(normalizeType(target.dbType))	typeNames.includes(target.dbType)	an override of bigint misses int8
+src/plan.ts	typeNames.includes(normalizeType(target.dbType))	typeNames.includes(target.dbType || normalizeType(''))	an override of bigint misses int8
 src/plan.ts	if (seen.has(name)) {	if (seen.has(`${name} `)) {	two things of one name pass
 src/write.ts	position += part.model.fields.length;	position += 1;	columns after an embed are read from the wrong place
 src/write.ts	/[\\`]|\$(?=\{)/g	/[\\`]/g	SQL with ${ is a JavaScript expression
@@ -101,4 +101,35 @@ src/sqlite.ts	param.number === (number ?? bare)	param.number === bare || params.
 src/place.ts	if (!params.includes(column)) params.push(column);	params.push(column);	a parameter in two places is passed twice
 src/plan.ts	!column.notNull && !column.isSqlcSlice	!column.notNull	a list can be null
 src/plan.ts	if (isOverridden) return	if (isOverridden || label !== '') return	a made-up type passes without an override
+runtime/mysql.ts	typeCast: (_field, next) => next(),	∅	mysql2's replaceable parsers decode the values
+runtime/mysql.ts	nestTables: false,	∅	a connection's nestTables names the columns
+runtime/mysql.ts	bigNumberStrings: true,	∅	MySQL's bigints are rounded
+runtime/mysql.ts	decimalNumbers: false,	∅	a connection's decimalNumbers rounds decimals
+runtime/mysql.ts	dateStrings: true,	∅	MySQL's dates are Dates in a guessed time zone
+runtime/mysql.ts	jsonStrings: true,	∅	MySQL's JSON is parsed before we decode it
+runtime/mysql.ts	namedPlaceholders: false,	∅	a connection's namedPlaceholders refuses our lists
+runtime/mysql.ts	BigInt.asUintN(64, BigInt(id))	BigInt(id)	the upper half of new ids is negative
+runtime/mysql.ts	result.affectedRows : result.length	0 : result.length	:execrows is always 0 on MySQL
+runtime/mysql.ts	number !== 0 && number !== 1	number < 0	any number is a boolean on MySQL
+runtime/mysql.ts	if (!Number.isSafeInteger(number)) {	if (number === -0.5) {	any number is an integer on MySQL
+runtime/mysql.ts	!/^-?\d+$/.test(text)	text === ''	a fraction is a bigint on MySQL
+runtime/mysql.ts	|| value === '' || Number.isNaN(number)	|| Number.isNaN(number)	an empty text is the number 0 on MySQL
+src/mysql.ts	name === 'tinyint' && length === 1 ? 'bool' : name	name === 'tinyint' && length === 1 ? 'tinyint' : name	a tinyint(1) is a number
+src/mysql.ts	.replace(/ (un)?signed$/, '')	∅	a cast to signed is refused
+src/mysql.ts	Buffer.byteLength(value)	value.length	an enum with an accent is a set
+src/mysql.ts	length > Math.max	length < 0 * Math.max	a set is an enum
+src/mysql.ts	params.findIndex((param) => param.number === number) === index,	params.findIndex((param) => param.number === number) >= 0 && index >= 0,	a parameter in a between is sent three times
+src/mysql.ts	(slice ?? column.name) !== column.name	slice === ''	a list takes another parameter's place
+src/mysql.ts	if (count === columns.length) return placed;	if (count >= 0) return placed;	a parameter without a mark passes
+src/mysql.ts	column.isNamedParam ? findNamed(name, columns, column) : column	column.isNamedParam && count < 0 ? findNamed(name, columns, column) : column	one name in two places is two parameters
+src/mysql.ts	isNamedParam && name === column.name	(isNamedParam || true) && name === column.name	a column's ? takes a named parameter's value
+src/mysql.ts	kindOf(other) !== kindOf(column)	kindOf(other) === ''	one name for two types passes
+src/mysql.ts	same.find(({ notNull }) => notNull) ?? column	column	one name is nullable where another isn't
+src/mysql.ts	'(?:[^'\\]|\\[^])*'	'[^']*'	a MySQL string ends at an escaped quote
+src/mysql.ts	#[^\n]*|	∅	a ? after # is a parameter
+src/mysql.ts	--(?=\s)	--	minus minus is always a comment on MySQL
+src/plan.ts	if (!context.engine.hasInsertID) {	if (query.name === '') {	:execlastid passes where there is returning
+src/plan.ts	return [...ofParams, ...ofScalar(query.command.id)];	return ofParams;	an id's override isn't imported
 src/place.ts	if (lost !== undefined) {	if (lost === '') {	a parameter that sqlc left in the SQL is sent
+runtime/lists.ts	length === 0 ?	length < 0 ?	an empty list isn't SQL
+runtime/lists.ts	values: values.flat()	values	a list is sent as one parameter

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# setup.sh installs the npm packages, and the pinned sqlc unless it is there already. PostgreSQL needs Docker, or a
-# DATABASE_URL of your own.
+# setup.sh installs the npm packages, and the pinned sqlc unless it is there already. The databases need Docker, or
+# a DATABASE_URL and a MYSQL_URL of your own.
 #
 #   bash scripts/setup.sh
 set -euo pipefail

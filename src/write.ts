@@ -91,6 +91,11 @@ function writeQuery(plan: Plan, query: QueryPlan): string {
 				return write('void', `${call('execute')};`);
 			case 'execrows':
 				return write('number', `return ${call('execute')};`);
+			case 'execlastid': {
+				const { decode, assert, type } = command.id;
+				const id = apply(decode, call('insert'));
+				return write(type, `return ${id}${assert ? ` as ${type}` : ''};`);
+			}
 			case 'many':
 				return write(
 					arrayOf(resultType(command.result)),

@@ -40,7 +40,7 @@ const aliases: Record<string, string> = {
  * change with the time zone as a `Date`.
  */
 function postgresScalar(name: string): EngineScalar {
-	switch (normalizeType(name)) {
+	switch (name) {
 		case 'bool':
 			return scalar('boolean', 'sqlc.asBoolean');
 		case 'int2':
@@ -68,8 +68,11 @@ export const postgres: Engine = {
 	defaultSchema: 'public',
 	castHint: '::text',
 	hasSlices: false,
+	hasInsertID: false,
 	normalizeType,
-	scalar: ({ type }) => postgresScalar(type?.name ?? ''),
+	typeOf: ({ type }) => normalizeType(type?.name ?? ''),
+	scalar: postgresScalar,
+	isSet: () => false,
 	// They aren't split by commas.
 	refusedArrays: ['box', 'geometry', 'geography'],
 	// Its parameters have numbers, which pg takes.

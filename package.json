@@ -1,7 +1,7 @@
 {
 	"name": "sqlc-gen-typescript",
 	"version": "0.1.0",
-	"description": "sqlc plugin that writes typed, Prettier-formatted TypeScript for PostgreSQL and SQLite",
+	"description": "sqlc plugin that writes typed, Prettier-formatted TypeScript for PostgreSQL, MySQL and SQLite",
 	"license": "MIT",
 	"type": "module",
 	"private": true,
@@ -37,6 +37,7 @@
 		"eslint": "^10.17.0",
 		"eslint-config-prettier": "^10.2.0",
 		"eslint-plugin-simple-import-sort": "^14.0.0",
+		"mysql2": "^3.27.0",
 		"pg": "^8.23.1",
 		"typescript": "^6.0.3",
 		"typescript-eslint": "^8.77.0"
