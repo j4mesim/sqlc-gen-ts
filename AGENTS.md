@@ -1,4 +1,4 @@
-# sqlc-gen-node-postgres
+# sqlc-gen-typescript
 
 - `src/plan.ts` turns sqlc's request into a `Plan`, with every refusal. `src/write.ts` turns the plan into TypeScript, with none. `src/format.ts` runs the project's Prettier over it.
 - `runtime/sqlc.ts` is copied into every output folder as it is. It imports only types, from `pg`. Why: generated code needs no package of ours.

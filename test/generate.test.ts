@@ -370,6 +370,11 @@ test('a row is a table only when it matches exactly', async () => {
 	const other = { table: { name: 'other' } };
 	assert.equal(await typeOf([id, name, note]), 'Team');
 	assert.equal(await typeOf([id]), 'string');
+	const lone = await textOf('team.sql.ts', {
+		tables: [{ rel: { name: 'team' }, columns: [column('team', 'uuid')] }],
+		queries: [select({ columns: [id] })],
+	});
+	assert.match(lone, /Promise<string\[\]>/);
 	const rows = {
 		'in another order': [id, note, name],
 		'with one more': [id, name, note, note],
