@@ -1,3 +1,4 @@
+import { type Engine, findEngine } from './engine.ts';
 import {
 	createNamer,
 	isReserved,
@@ -6,7 +7,6 @@ import {
 	numberRepeats,
 } from './names.ts';
 import { type Options, type Override } from './options.ts';
-import { isUntyped, normalizeType, postgresScalar } from './postgres.ts';
 import type {
 	Column,
 	GenerateRequest,
@@ -78,11 +78,15 @@ export type QueryPlan = {
 	sql: string;
 	comment: string;
 	paramsType: string;
+	/** What the caller passes. */
 	params: Field[];
+	/** What is sent: a parameter used twice can be here twice. */
+	values: Field[];
 	command: Command;
 };
 
 export type Plan = {
+	engine: Engine;
 	enums: Enum[];
 	models: Model[];
 	files: { name: string; queries: QueryPlan[] }[];
@@ -93,6 +97,7 @@ export type Plan = {
 
 type Table = { rel: Identifier; columns: Column[]; model: Model };
 type Context = {
+	engine: Engine;
 	defaultSchema: string;
 	overrides: Override[];
 	namer: Namer;
@@ -104,12 +109,9 @@ type Context = {
 
 /** Decides everything that is written. Every refusal is made here. */
 export function createPlan(request: GenerateRequest, options: Options): Plan {
-	const engine = request.settings?.engine;
-	if (engine !== 'postgresql') {
-		throw new Refusal(`only engine postgresql is supported, not ${engine}`);
-	}
+	const engine = findEngine(request.settings?.engine ?? '');
 	const catalog = request.catalog;
-	const defaultSchema = catalog?.defaultSchema || 'public';
+	const defaultSchema = catalog?.defaultSchema || engine.defaultSchema;
 	const namer = createNamer(options.initialisms);
 	const typeName = (schema: string, name: string) =>
 		namer.type(
@@ -135,10 +137,10 @@ export function createPlan(request: GenerateRequest, options: Options): Plan {
 	const isUsed = (rel: Identifier, columns: Column[]) =>
 		request.queries.some(
 			(query) =>
-				isWholeTable({ defaultSchema }, { rel, columns }, query) ||
+				isWholeTable({ engine, defaultSchema }, { rel, columns }, query) ||
 				query.columns.some(
 					({ embedTable }) =>
-						embedTable && sameTable({ defaultSchema }, embedTable, rel),
+						embedTable && sameTable({ engine, defaultSchema }, embedTable, rel),
 				),
 		);
 	// Left out before they are planned, so what they hold can't be refused.
@@ -154,6 +156,7 @@ export function createPlan(request: GenerateRequest, options: Options): Plan {
 		...tables.map(({ type }) => type),
 	]);
 	const context: Context = {
+		engine,
 		defaultSchema,
 		overrides: options.overrides,
 		namer,
@@ -205,6 +208,7 @@ export function createPlan(request: GenerateRequest, options: Options): Plan {
 		]);
 	});
 	return {
+		engine,
 		enums: usedEnums,
 		models: models.map(({ model }) => model),
 		files,
@@ -218,24 +222,27 @@ export const extension = (kind: Options['importExtension']): string =>
 
 function planQuery(context: Context, tables: Table[], query: Query): QueryPlan {
 	const functionName = lowerFirst(query.name);
-	const columns = [...query.params]
-		.sort((a, b) => a.number - b.number)
-		.flatMap(({ column }) => (column ? [column] : []));
+	const columns = query.params.flatMap(({ column }) =>
+		column ? [column] : [],
+	);
 	const slice = columns.find((column) => column.isSqlcSlice);
-	if (slice) {
+	if (slice && !context.engine.hasSlices) {
 		throw new Refusal(
 			`${query.name}: use "= any(@${slice.name}::type[])" for a list; ` +
 				'sqlc.slice is not for PostgreSQL',
 		);
 	}
+	const { text, params, order } = context.engine.place(query);
+	const fields = planFields(context, query.name, params);
 	return {
 		name: query.name,
 		functionName,
 		constant: `${functionName}SQL`,
-		sql: `-- name: ${query.name} ${query.cmd}\n${query.text}`,
+		sql: `-- name: ${query.name} ${query.cmd}\n${text}`,
 		comment: query.comments.join('\n'),
 		paramsType: `${query.name}Params`,
-		params: planFields(context, query.name, columns),
+		params: fields,
+		values: order.flatMap((index) => fields[index] ?? []),
 		command: planCommand(context, tables, query),
 	};
 }
@@ -300,7 +307,7 @@ function planResult(context: Context, tables: Table[], query: Query): Result {
 }
 
 function isWholeTable(
-	context: Pick<Context, 'defaultSchema'>,
+	context: Pick<Context, 'engine' | 'defaultSchema'>,
 	table: Pick<Table, 'rel' | 'columns'>,
 	query: Query,
 ): boolean {
@@ -314,7 +321,7 @@ function isWholeTable(
 				column.name === own?.name &&
 				// An alias, or a CTE named like the table, can change what it holds.
 				(column.originalName || column.name) === own.name &&
-				sameType(column, own) &&
+				sameType(context, column, own) &&
 				// An outer join can make a column null that never is in its table.
 				column.notNull === own.notNull
 			);
@@ -322,18 +329,22 @@ function isWholeTable(
 	);
 }
 
-function sameType(a: Column, b: Column): boolean {
+function sameType(
+	{ engine }: Pick<Context, 'engine'>,
+	a: Column,
+	b: Column,
+): boolean {
 	const typeOf = ({ type, isArray, arrayDims }: Column) =>
 		[
 			type?.schema.replace(/^pg_catalog$/, ''),
-			normalizeType(type?.name ?? ''),
+			engine.normalizeType(type?.name ?? ''),
 			isArray || arrayDims > 0,
 		].join();
 	return typeOf(a) === typeOf(b);
 }
 
 function sameTable(
-	context: Pick<Context, 'defaultSchema'>,
+	context: Pick<Context, 'engine' | 'defaultSchema'>,
 	a: Identifier,
 	b: Identifier,
 ): boolean {
@@ -371,12 +382,13 @@ function planField(
 		throw new Refusal(`${label} is an array of arrays; use jsonb instead`);
 	}
 	const array = column.isArray || column.arrayDims > 0;
+	const isList = array || column.isSqlcSlice;
 	return {
 		property,
 		label,
 		comment: column.comment,
-		nullable: !column.notNull,
-		array,
+		nullable: !column.notNull && !column.isSqlcSlice,
+		array: isList,
 		scalar: planScalar(context, label, column, array),
 	};
 }
@@ -391,18 +403,20 @@ function planScalar(
 	const name = column.type?.name ?? '';
 	if (!override && isUntyped(name)) {
 		throw new Refusal(
-			`sqlc can't tell the type of ${label}; add a cast such as ::text`,
+			`sqlc can't tell the type of ${label}; ` +
+				`add a cast such as ${context.engine.castHint}`,
 		);
 	}
-	// Their arrays aren't split by commas.
-	const type = normalizeType(name);
-	if (array && ['box', 'geometry', 'geography'].includes(type)) {
+	const type = context.engine.normalizeType(name);
+	if (array && context.engine.refusedArrays.includes(type)) {
 		throw new Refusal(`${label}: arrays of ${type} are not supported`);
 	}
-	const base = planBase(context, column);
+	const base = planBase(context, label, column, override !== undefined);
 	if (!override) return base;
-	// Text is what decoding starts from.
-	const decoded = base.decode.filter((step) => step !== 'sqlc.asText');
+	// Where every value is text, a text needs no step.
+	const decoded = base.decode.filter(
+		(step) => !context.engine.isText || step !== 'sqlc.asText',
+	);
 	const { from, decode, encode } = override;
 	const imports = [
 		{ name: override.type, isType: true },
@@ -421,6 +435,12 @@ function planScalar(
 		imports: [...base.imports.filter(({ isType }) => !isType), ...imports],
 	};
 }
+
+/** Whether sqlc gave up on finding the type. */
+const isUntyped = (name: string): boolean =>
+	['', 'any', 'anyelement', 'anyarray', 'unknown', 'record'].includes(
+		name.replace(/^pg_catalog\./, ''),
+	);
 
 /** Never imported, so that a `from` can hold only the functions. */
 const builtIns = [
@@ -442,7 +462,12 @@ const builtIns = [
 	'String',
 ];
 
-function planBase(context: Context, column: Column): Scalar {
+function planBase(
+	context: Context,
+	label: string,
+	column: Column,
+	isOverridden: boolean,
+): Scalar {
 	const type = column.type;
 	const schema = type?.schema || context.defaultSchema;
 	const found = context.enums.find(
@@ -462,7 +487,16 @@ function planBase(context: Context, column: Column): Scalar {
 			],
 		};
 	}
-	const scalar = postgresScalar(type?.name ?? '');
+	const scalar = context.engine.scalar(column);
+	if (!scalar) {
+		// The override gets what the driver gives.
+		if (isOverridden) {
+			return { type: '', decode: [], assert: false, encode: [], imports: [] };
+		}
+		throw new Refusal(
+			`${label}: no TypeScript type for ${type?.name}; add an override`,
+		);
+	}
 	return {
 		type:
 			/^[A-Z]/.test(scalar.type) ? context.global(scalar.type) : scalar.type,
@@ -484,15 +518,15 @@ function findOverride(context: Context, column: Column): Override | undefined {
 				`${table.schema || context.defaultSchema}.${table.name}.${name}`,
 			]
 		:	[];
-	const type = normalizeType(column.type?.name ?? '');
-	const { overrides } = context;
+	const { overrides, engine } = context;
+	const type = engine.normalizeType(column.type?.name ?? '');
 	return (
 		overrides.find(
 			({ target }) => 'column' in target && paths.includes(target.column),
 		) ??
 		overrides.find(
 			({ target }) =>
-				'dbType' in target && normalizeType(target.dbType) === type,
+				'dbType' in target && engine.normalizeType(target.dbType) === type,
 		)
 	);
 }

@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
+import type { Engine } from './engine.ts';
 import { formatFiles } from './format.ts';
 import { parseOptions } from './options.ts';
 import { createPlan } from './plan.ts';
@@ -9,15 +10,14 @@ import type { GenerateRequest } from './proto/codegen_pb.ts';
 import { Refusal } from './refusal.ts';
 import { type SourceFile, writePlan } from './write.ts';
 
-const runtime = new URL('../runtime/sqlc.ts', import.meta.url);
-
 export async function generate(
 	request: GenerateRequest,
 ): Promise<SourceFile[]> {
 	const options = parseOptions(new TextDecoder().decode(request.pluginOptions));
+	const plan = createPlan(request, options);
 	const files = [
-		{ name: 'sqlc.ts', text: await readFile(runtime, 'utf8') },
-		...writePlan(createPlan(request, options)),
+		{ name: 'sqlc.ts', text: await readRuntime(plan.engine) },
+		...writePlan(plan),
 	];
 	refuseOtherFolder(request);
 	const folder = resolve(request.settings?.codegen?.out ?? '.');
@@ -35,5 +35,20 @@ function refuseOtherFolder({ settings }: GenerateRequest) {
 	throw new Refusal(
 		`no ${plain.join(' or ')} in ${process.cwd()}; ` +
 			'run sqlc in the folder of its config file',
+	);
+}
+
+/** Puts the parts of a runtime in one file, without their imports of each other. */
+async function readRuntime({ runtime }: Engine): Promise<string> {
+	const parts = await Promise.all(
+		runtime.map((name) =>
+			readFile(new URL(`../runtime/${name}`, import.meta.url), 'utf8'),
+		),
+	);
+	const [first = '', ...rest] = parts.map((text) =>
+		text.replace(/^import .* from '\.\/.*';\n/gm, ''),
+	);
+	return [first, ...rest.map((text) => text.replace(/^\/\/ .*\n/, ''))].join(
+		'\n',
 	);
 }

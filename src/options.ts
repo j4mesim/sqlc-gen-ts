@@ -55,7 +55,6 @@ const generatedLocals = [
 	'row',
 	'rows',
 	'sqlc',
-	'text',
 	'value',
 ];
 
