@@ -1,3 +1,5 @@
+import { create } from '@bufbuild/protobuf';
+
 import { type Engine, findEngine } from './engine.ts';
 import {
 	createNamer,
@@ -7,12 +9,13 @@ import {
 	numberRepeats,
 } from './names.ts';
 import { type Options, type Override } from './options.ts';
-import type {
-	Column,
-	GenerateRequest,
-	Identifier,
-	Query,
-	Schema,
+import {
+	type Column,
+	ColumnSchema,
+	type GenerateRequest,
+	type Identifier,
+	type Query,
+	type Schema,
 } from './proto/codegen_pb.ts';
 import { Refusal } from './refusal.ts';
 
@@ -70,7 +73,9 @@ export type Result =
 	| { kind: 'row'; type: string; parts: Part[] };
 
 export type Command =
-	{ kind: 'exec' | 'execrows' } | { kind: 'one' | 'many'; result: Result };
+	| { kind: 'exec' | 'execrows' }
+	| { kind: 'execlastid'; id: Scalar }
+	| { kind: 'one' | 'many'; result: Result };
 
 export type QueryPlan = {
 	name: string;
@@ -102,7 +107,8 @@ type Context = {
 	defaultSchema: string;
 	overrides: Override[];
 	namer: Namer;
-	enums: { schema: string; name: string; plan: Enum }[];
+	/** One without a plan is a set, which is a text. */
+	enums: { schema: string; name: string; plan: Enum | undefined }[];
 	global: (name: string) => string;
 	/** How the generated files import `models`. */
 	models: string;
@@ -132,7 +138,18 @@ export function createPlan(request: GenerateRequest, options: Options): Plan {
 				comment: found.comment,
 				values: found.vals,
 			};
-			return { schema: schema.name, name: found.name, plan };
+			const isSet = schema.tables.some(({ columns }) =>
+				columns.some(
+					(column) =>
+						column.type?.name === found.name &&
+						engine.isSet(column, found.vals),
+				),
+			);
+			return {
+				schema: schema.name,
+				name: found.name,
+				plan: isSet ? undefined : plan,
+			};
 		}),
 	);
 	refuseUnknownColumns(options.overrides, schemas, defaultSchema);
@@ -154,7 +171,7 @@ export function createPlan(request: GenerateRequest, options: Options): Plan {
 		}),
 	);
 	const taken = new Set([
-		...enums.map(({ plan }) => plan.type),
+		...enums.flatMap(({ plan }) => plan?.type ?? []),
 		...tables.map(({ type }) => type),
 	]);
 	const context: Context = {
@@ -190,7 +207,7 @@ export function createPlan(request: GenerateRequest, options: Options): Plan {
 		),
 	]);
 	const usedEnums = enums
-		.map(({ plan }) => plan)
+		.flatMap(({ plan }) => plan ?? [])
 		.filter(
 			({ type, decode }) =>
 				!options.omitUnusedModels || used.has(type) || used.has(decode),
@@ -281,6 +298,13 @@ function planCommand(context: Context, tables: Table[], query: Query): Command {
 			return { kind: 'exec' };
 		case ':execrows':
 			return { kind: 'execrows' };
+		case ':execlastid':
+			if (!context.engine.hasInsertID) {
+				throw new Refusal(
+					`${query.name}: :execlastid is only for MySQL; use :one with returning`,
+				);
+			}
+			return { kind: 'execlastid', id: planInsertID(context, query) };
 		case ':one':
 		case ':many': {
 			if (query.columns.length === 0) {
@@ -299,6 +323,16 @@ function planCommand(context: Context, tables: Table[], query: Query): Command {
 					'use :one, :many, :exec or :execrows',
 			);
 	}
+}
+
+/** The id is as a `bigint` column is, with its override. */
+function planInsertID(context: Context, { name }: Query): Scalar {
+	const column = create(ColumnSchema, {
+		name: 'id',
+		notNull: true,
+		type: { name: 'bigint' },
+	});
+	return planScalar(context, `${name}.id`, column, false);
 }
 
 function planResult(context: Context, tables: Table[], query: Query): Result {
@@ -362,12 +396,14 @@ function sameType(
 	a: Column,
 	b: Column,
 ): boolean {
-	const typeOf = ({ type, isArray, arrayDims }: Column) =>
-		[
+	const typeOf = (column: Column) => {
+		const { type, isArray, arrayDims } = column;
+		return [
 			type?.schema.replace(/^pg_catalog$/, ''),
-			engine.normalizeType(type?.name ?? ''),
+			engine.typeOf(column),
 			isArray || arrayDims > 0,
 		].join();
+	};
 	return typeOf(a) === typeOf(b);
 }
 
@@ -435,7 +471,7 @@ function planScalar(
 				`add a cast such as ${context.engine.castHint}`,
 		);
 	}
-	const type = context.engine.normalizeType(name);
+	const type = context.engine.typeOf(column);
 	if (array && context.engine.refusedArrays.includes(type)) {
 		throw new Refusal(`${label}: arrays of ${type} are not supported`);
 	}
@@ -508,7 +544,9 @@ function planBase(
 	column: Column,
 	isOverridden: boolean,
 ): Scalar {
-	const found = findEnum(context, column)?.plan;
+	const { engine } = context;
+	const known = findEnum(context, column);
+	const found = known?.plan;
 	if (found) {
 		return {
 			type: found.type,
@@ -521,9 +559,9 @@ function planBase(
 			],
 		};
 	}
-	const scalar = context.engine.scalar(column);
+	const scalar = engine.scalar(known ? 'text' : engine.typeOf(column));
 	if (!scalar) {
-		if (isOverridden) return rawValue(context.engine);
+		if (isOverridden) return rawValue(engine);
 		throw new Refusal(
 			`${label}: no TypeScript type for ${column.type?.name}; add an override`,
 		);
@@ -548,7 +586,7 @@ function findOverride(context: Context, column: Column): Override | undefined {
 		schema === '' || schema === defaultSchema ?
 			[name, `${defaultSchema}.${name}`]
 		:	[`${schema}.${name}`];
-	const { table, type } = column;
+	const { table } = column;
 	const columnNames =
 		table ?
 			withSchema(
@@ -556,12 +594,10 @@ function findOverride(context: Context, column: Column): Override | undefined {
 				`${table.name}.${column.originalName || column.name}`,
 			)
 		:	[];
-	const { normalizeType } = context.engine;
+	const { normalizeType, typeOf } = context.engine;
 	const found = findEnum(context, column);
 	const typeNames =
-		found ?
-			withSchema(found.schema, found.name)
-		:	[normalizeType(type?.name ?? '')];
+		found ? withSchema(found.schema, found.name) : [typeOf(column)];
 	return (
 		overrides.find(
 			({ target }) => 'column' in target && columnNames.includes(target.column),
@@ -611,7 +647,7 @@ export function queryImports(models: string, query: QueryPlan): Import[] {
 			({ name, isType }) => isType || scalar.encode.includes(name),
 		),
 	);
-	const ofField = ({ scalar }: Field) =>
+	const ofScalar = (scalar: Scalar) =>
 		scalar.imports.filter(
 			({ name, isType }) => isType || scalar.decode.includes(name),
 		);
@@ -619,6 +655,9 @@ export function queryImports(models: string, query: QueryPlan): Import[] {
 		{ from: models, name: type, isType: true },
 		{ from: models, name: decode, isType: false },
 	];
+	if (query.command.kind === 'execlastid') {
+		return [...ofParams, ...ofScalar(query.command.id)];
+	}
 	if (query.command.kind !== 'one' && query.command.kind !== 'many') {
 		return ofParams;
 	}
@@ -627,12 +666,14 @@ export function queryImports(models: string, query: QueryPlan): Import[] {
 		case 'model':
 			return [...ofParams, ...ofModel(result.model)];
 		case 'value':
-			return [...ofParams, ...ofField(result.field)];
+			return [...ofParams, ...ofScalar(result.field.scalar)];
 		case 'row':
 			return [
 				...ofParams,
 				...result.parts.flatMap((part) =>
-					part.kind === 'embed' ? ofModel(part.model) : ofField(part.field),
+					part.kind === 'embed' ?
+						ofModel(part.model)
+					:	ofScalar(part.field.scalar),
 				),
 			];
 	}

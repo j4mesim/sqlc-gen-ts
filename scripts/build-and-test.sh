@@ -6,8 +6,9 @@
 #   bash scripts/build-and-test.sh mutants [TEXT]   the same tests against each deliberate bug in scripts/mutants.txt,
 #                                                    or only those described with TEXT
 #
-# SQLite runs in memory, and PostgreSQL is a throwaway container. DATABASE_URL names one to use instead; its public and
-# archive schemas are DROPPED.
+# SQLite runs in memory, and the others are throwaway containers. DATABASE_URL names a PostgreSQL to use instead, whose
+# public and archive schemas are DROPPED, and MYSQL_URL a MySQL that has the tables of example/mysql/schema.sql, which are
+# emptied.
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -17,8 +18,8 @@ if ! has_sqlc || [[ ! -d $root/node_modules/pg ]]; then
 	exit 1
 fi
 
-container=
-trap '[[ -z $container ]] || docker stop -t 0 "$container" >/dev/null' EXIT
+containers=()
+trap '((${#containers[@]} == 0)) || docker stop -t 0 "${containers[@]}" >/dev/null' EXIT
 
 start_postgres() {
 	if [[ -n ${DATABASE_URL:-} ]]; then
@@ -28,12 +29,26 @@ start_postgres() {
 		} | psql "$DATABASE_URL" -q -v ON_ERROR_STOP=1
 		return
 	fi
+	local container
 	container=$(docker run -d --rm -e POSTGRES_PASSWORD=postgres -p 127.0.0.1::5432 postgres:18-alpine)
+	containers+=("$container")
 	# The image starts a first server on its socket only, to initialise. Asking over TCP waits for the second.
 	until docker exec "$container" pg_isready -q -h 127.0.0.1; do sleep 0.2; done
 	docker exec -i "$container" psql -q -v ON_ERROR_STOP=1 -U postgres <"$root/example/postgres/schema.sql"
 	DATABASE_URL="postgres://postgres:postgres@$(docker port "$container" 5432/tcp)/postgres"
 	export DATABASE_URL
+}
+
+start_mysql() {
+	if [[ -n ${MYSQL_URL:-} ]]; then return; fi
+	local container
+	container=$(docker run -d --rm -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=shop -p 127.0.0.1::3306 mysql:8.4)
+	containers+=("$container")
+	# This image also starts a first server without TCP.
+	until docker exec -e MYSQL_PWD=root "$container" mysql -h 127.0.0.1 -e "select 1" >/dev/null 2>&1; do sleep 0.5; done
+	docker exec -i -e MYSQL_PWD=root "$container" mysql --default-character-set=utf8mb4 shop <"$root/example/mysql/schema.sql"
+	MYSQL_URL="mysql://root:root@$(docker port "$container" 3306/tcp)/shop"
+	export MYSQL_URL
 }
 
 # Each runs in the checkout in a FOLDER.
@@ -46,10 +61,12 @@ all)
 	(cd "$root/example" && sqlc diff)
 	(cd "$root" && npx eslint .)
 	start_postgres
+	start_mysql
 	run_tests "$root"
 	;;
 mutants)
 	start_postgres
+	start_mysql
 	copy=$(mktemp -d)
 	missed=0
 	total=0
