@@ -155,22 +155,40 @@ export const asArray =
 		if (body === '') {
 			return [];
 		}
-		const items = body.match(/"(?:[^"\\]|\\.)*"|[^,]+/gs) ?? [];
-		return items.map((item) => {
-			if (item === 'NULL') {
+		const items: T[] = [];
+		let item = '';
+		let wasQuoted = false;
+		let inQuotes = false;
+		const finish = () => {
+			if (item === 'NULL' && !wasQuoted) {
 				throw new DecodeError('an array holds a null, which sqlc cannot type');
 			}
-			if (item.startsWith('{')) {
+			items.push(decode(item));
+			item = '';
+			wasQuoted = false;
+		};
+		// In pieces, because one expression for a whole item overflows the stack
+		// when the item is megabytes long.
+		body.match(/[^"\\,{}]+|\\.|["\\,{}]/gs)?.forEach((piece) => {
+			if (piece === '"') {
+				inQuotes = !inQuotes;
+				wasQuoted = true;
+			} else if (piece.startsWith('\\')) {
+				item += piece.slice(1);
+			} else if (inQuotes) {
+				item += piece;
+			} else if (piece === ',') {
+				finish();
+			} else if (piece === '{') {
 				throw new DecodeError(
 					'an array holds arrays, but sqlc says it is flat',
 				);
+			} else {
+				item += piece;
 			}
-			return decode(
-				item.startsWith('"') ?
-					item.slice(1, -1).replace(/\\(.)/gs, '$1')
-				:	item,
-			);
 		});
+		finish();
+		return items;
 	};
 
 export const encodeNullable = <T>(
@@ -181,5 +199,12 @@ export const encodeNullable = <T>(
 // pg would send an array as a PostgreSQL array, and a string as it is.
 export const encodeJSON = (value: unknown): unknown => JSON.stringify(value);
 
-// pg would send local time, whose old offsets it rounds to the minute.
-export const encodeDate = (value: Date): string => value.toISOString();
+/** Writes a `timestamptz`. pg would round old local offsets to the minute. */
+export function encodeDate(value: Date): string {
+	const text = value.toISOString();
+	const year = value.getUTCFullYear();
+	// JavaScript writes other years than 0 to 9999 with a sign, and has a year 0.
+	const years = String(year > 0 ? year : 1 - year).padStart(4, '0');
+	const rest = text.slice(text.indexOf('-', 1));
+	return `${years}${rest}${year > 0 ? '' : ' BC'}`;
+}

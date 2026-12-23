@@ -30,3 +30,9 @@ where false;
 
 -- name: SelectNumber :one
 select @number::double precision as number;
+
+-- name: SelectSameMoment :one
+select @moment::timestamptz as moment;
+
+-- name: SelectBlobs :one
+select @blobs::bytea[] as blobs;

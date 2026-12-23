@@ -176,3 +176,41 @@ export async function selectNumber(
 		rows.map((row) => sqlc.read(row, 0, 'SelectNumber.number', sqlc.asNumber)),
 	);
 }
+
+const selectSameMomentSQL = `-- name: SelectSameMoment :one
+select $1::timestamptz as moment`;
+
+export type SelectSameMomentParams = { moment: globalThis.Date };
+
+export async function selectSameMoment(
+	client: sqlc.Client,
+	params: SelectSameMomentParams,
+): Promise<globalThis.Date | undefined> {
+	const rows = await sqlc.query(client, selectSameMomentSQL, [
+		sqlc.encodeDate(params.moment),
+	]);
+	return sqlc.atMostOne(
+		'SelectSameMoment',
+		rows.map((row) =>
+			sqlc.read(row, 0, 'SelectSameMoment.moment', sqlc.asDate),
+		),
+	);
+}
+
+const selectBlobsSQL = `-- name: SelectBlobs :one
+select $1::bytea[] as blobs`;
+
+export type SelectBlobsParams = { blobs: Buffer[] };
+
+export async function selectBlobs(
+	client: sqlc.Client,
+	params: SelectBlobsParams,
+): Promise<Buffer[] | undefined> {
+	const rows = await sqlc.query(client, selectBlobsSQL, [params.blobs]);
+	return sqlc.atMostOne(
+		'SelectBlobs',
+		rows.map((row) =>
+			sqlc.read(row, 0, 'SelectBlobs.blobs', sqlc.asArray(sqlc.asBytes)),
+		),
+	);
+}

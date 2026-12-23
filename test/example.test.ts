@@ -251,6 +251,34 @@ test('random texts survive an array', async () => {
 	assert.deepEqual(await sample.selectTexts(pool, { texts }), texts);
 });
 
+test('array items of many megabytes survive', async () => {
+	const blobs = [Buffer.alloc(20_000_000, 1), Buffer.from([2])];
+	const found = await sample.selectBlobs(pool, { blobs });
+	assert.equal(found?.length, 2);
+	assert(found[0]?.equals(blobs[0] ?? Buffer.of()));
+	const texts = ['\\"'.repeat(1_000_000), 'x'.repeat(20_000_000)];
+	const again = await sample.selectTexts(pool, { texts });
+	assert(again?.length === 2 && again.every((text, i) => text === texts[i]));
+});
+
+test('a Date of any year can be sent', async () => {
+	const moments = [
+		'2026-12-23T01:02:03.456Z',
+		'0001-01-01T00:00:00.000Z',
+		'0000-06-01T00:00:00.000Z',
+		'-000043-03-15T12:00:00.000Z',
+		'+012026-01-01T00:00:00.000Z',
+	].map((text) => new Date(text));
+	const found = await Promise.all(
+		moments.map((moment) => sample.selectSameMoment(pool, { moment })),
+	);
+	assert.deepEqual(found, moments);
+	await assert.rejects(
+		sample.selectSameMoment(pool, { moment: new Date(NaN) }),
+		RangeError,
+	);
+});
+
 test('numbers survive', async () => {
 	const numbers = [0, -0, 5e-324, 1.7976931348623157e308, NaN, -Infinity];
 	const found = await Promise.all(

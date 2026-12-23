@@ -15,12 +15,7 @@ runtime/sqlc.ts	1 - number(1)	-number(1)	years BC are one off
 runtime/sqlc.ts	Number.isNaN(time)	time === 0.5	a time past the last Date is an invalid Date
 runtime/sqlc.ts	if (value === undefined) {	if (value === undefined) return text as T;if (value === undefined) {	an unknown enum value passes
 runtime/sqlc.ts	text.indexOf('{') + 1	1	array bounds are read as items
-runtime/sqlc.ts	item === 'NULL'	item === ''	a null in an array is the text NULL
-runtime/sqlc.ts	if (item.startsWith('{')) {	if (item === '{') {	arrays of arrays are read as text
-runtime/sqlc.ts	.replace(/\\(.)/gs, '$1')	∅	escapes stay in array items
-runtime/sqlc.ts	/\\(.)/gs	/\\(.)/s	only the first escape of an array item is undone
 runtime/sqlc.ts	=> JSON.stringify(value)	=> value	JSON parameters are sent as pg would
-runtime/sqlc.ts	value.toISOString()	value.toDateString()	a Date loses its time
 src/names.ts	(?!\p{Ll})	∅	an acronym takes the next word's first letter
 src/names.ts	found.map((w) => w.toLowerCase())	found	names in capitals stay in capitals
 src/names.ts	used.has(unique); n++	n < 0; n++	two columns of one name share a property
@@ -74,3 +69,10 @@ runtime/sqlc.ts	Number.isNaN(number) && text !== 'NaN'	Number.isNaN(number) && t
 runtime/sqlc.ts	text === '' || (	(	an empty text is read as the number 0
 runtime/sqlc.ts	text !== 't' && text !== 'f'	text === ''	any text is read as a boolean
 runtime/sqlc.ts	bytes.length * 2 !== text.length - 2	bytes.length < 0	bytea is cut where it isn't hex
+runtime/sqlc.ts	item += piece.slice(1);	item += piece;	escapes stay in array items
+runtime/sqlc.ts	item === 'NULL' && !wasQuoted	item === ''	a null in an array is the text NULL
+runtime/sqlc.ts	item === 'NULL' && !wasQuoted	item === 'NULL'	the text NULL in an array is a null
+runtime/sqlc.ts	} else if (piece === '{') {	} else if (piece === '{{') {	arrays of arrays are read as text
+runtime/sqlc.ts	year > 0 ? '' : ' BC'	''	years BC are sent as years AD
+runtime/sqlc.ts	year > 0 ? year : 1 - year	year	a year BC is sent with a sign
+runtime/sqlc.ts	.padStart(4, '0')	∅	year 1 is sent as one digit
