@@ -203,6 +203,27 @@ const refusals: [why: string, message: RegExp, setup: Setup][] = [
 			],
 		},
 	],
+	[
+		'an argument that sqlc left in the SQL',
+		/SelectAll: sqlc loses the parameter sqlc\.arg\(id\)/,
+		{ engine: 'sqlite', ...one({ text: "select '@a', sqlc.arg(id)" }) },
+	],
+	[
+		'a name that sqlc left in the SQL',
+		/SelectAll: sqlc loses the parameter @id/,
+		{ engine: 'sqlite', ...one({ text: "select '@a', @id" }) },
+	],
+	[
+		'a parameter that sqlc does not list',
+		/SelectAll: sqlc loses the parameter \?2/,
+		{
+			engine: 'sqlite',
+			...one({
+				text: 'select ?, ?',
+				params: [{ number: 1, column: column('a', 'text') }],
+			}),
+		},
+	],
 	['an unknown option', /unknown "overides"/, { options: { overides: [] } }],
 	[
 		'an unknown extension',

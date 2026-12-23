@@ -1,5 +1,6 @@
 import type { Placed } from './engine.ts';
-import type { Column } from './proto/codegen_pb.ts';
+import type { Column, Query } from './proto/codegen_pb.ts';
+import { Refusal } from './refusal.ts';
 
 /** What `sqlc.ts` replaces with a `?` for each item. */
 const listMark = '/*LIST*/?';
@@ -11,9 +12,12 @@ export type Mark = { number?: number; slice?: string };
  * Gives every parameter a plain `?`, in the order of the text: drivers don't
  * take a number, and a list isn't one parameter. `find` tells a mark's
  * parameter; one that is found again is only passed once.
+ *
+ * `pattern` has groups for the slice, the number, and what sqlc should have
+ * replaced: in some places it leaves the parameter as it was written.
  */
 export function placeMarks(
-	text: string,
+	{ name, text }: Query,
 	pattern: RegExp,
 	find: (mark: Mark) => Column,
 ): Placed {
@@ -21,7 +25,17 @@ export function placeMarks(
 	const order: number[] = [];
 	const placed = text.replace(
 		pattern,
-		(found, slice: string | undefined, number: string | undefined) => {
+		(
+			found,
+			slice: string | undefined,
+			number: string | undefined,
+			lost: string | undefined,
+		) => {
+			if (lost !== undefined) {
+				throw new Refusal(
+					`${name}: sqlc loses the parameter ${lost}; write it in another place`,
+				);
+			}
 			// A string, a quoted name or a comment.
 			if (slice === undefined && !found.startsWith('?')) return found;
 			const column = find({

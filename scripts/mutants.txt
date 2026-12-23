@@ -104,3 +104,4 @@ src/sqlite.ts	param.number === (number ?? bare)	param.number === bare || params.
 src/place.ts	if (!params.includes(column)) params.push(column);	params.push(column);	a parameter in two places is passed twice
 src/plan.ts	!column.notNull && !column.isSqlcSlice	!column.notNull	a list can be null
 src/plan.ts	if (isOverridden) return	if (isOverridden || label !== '') return	a made-up type passes without an override
+src/place.ts	if (lost !== undefined) {	if (lost === '') {	a parameter that sqlc left in the SQL is sent

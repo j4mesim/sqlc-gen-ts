@@ -73,12 +73,13 @@ function scalar(name: string): EngineScalar | undefined {
 
 // Strings, quoted names and comments come first, as a ? in them is text.
 const marks =
-	/'[^']*'|"[^"]*"|`[^`]*`|\[[^\]]*\]|--[^\n]*|\/\*SLICE:([^*]*)\*\/\?|\/\*[^]*?\*\/|\?(\d*)/g;
+	/'[^']*'|"[^"]*"|`[^`]*`|\[[^\]]*\]|--[^\n]*|\/\*SLICE:([^*]*)\*\/\?|\/\*[^]*?\*\/|\?(\d*)|(sqlc\.n?arg\([^)]*\)|(?<!\w)[@:$][a-z_]\w*)/gi;
 
-function place({ name, text, params }: Query) {
+function place(query: Query) {
+	const { name, params } = query;
 	const isMixed = params.some(({ column }) => column?.isSqlcSlice);
 	let bare = 0;
-	return placeMarks(text, marks, ({ slice, number }) => {
+	return placeMarks(query, marks, ({ slice, number }) => {
 		if (slice === undefined && number === undefined && isMixed) {
 			throw new Refusal(
 				`${name} uses ? beside sqlc.slice; name every parameter, as in @name`,
@@ -91,7 +92,7 @@ function place({ name, text, params }: Query) {
 			:	param.column?.isSqlcSlice && param.column.name === slice,
 		)?.column;
 		if (column) return column;
-		throw new Refusal(`${name}: sqlc doesn't list the parameter ?${number}`);
+		throw new Refusal(`${name}: sqlc loses the parameter ?${number ?? bare}`);
 	});
 }
 
