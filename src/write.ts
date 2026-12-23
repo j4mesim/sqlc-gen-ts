@@ -1,7 +1,7 @@
 import { isIdentifier } from './names.ts';
 import {
-	extension,
 	type Enum,
+	extension,
 	type Field,
 	type Import,
 	localName,
@@ -215,21 +215,36 @@ const arrayOf = (type: string): string =>
 const modelsPath = (plan: Plan): string =>
 	`./models${extension(plan.importExtension)}`;
 
+/** In the order eslint-plugin-simple-import-sort wants. */
 function writeImports(plan: Plan, imports: Import[]): string {
-	const runtime = `import * as sqlc from './sqlc${extension(plan.importExtension)}';`;
-	const paths = [...new Set(imports.map(({ from }) => from))].sort();
-	const lines = paths.map((path) => {
+	const runtime = `./sqlc${extension(plan.importExtension)}`;
+	const paths = [...new Set([runtime, ...imports.map(({ from }) => from)])];
+	const write = (path: string) => {
+		if (path === runtime) return `import * as sqlc from ${quote(path)};`;
 		const found = imports.filter(({ from }) => from === path);
-		const names = [...new Set(found.map(({ name }) => name))].sort();
+		const names = [...new Set(found.map(({ name }) => name))].sort(compare);
 		const isValue = (name: string) =>
 			found.some((item) => item.name === name && !item.isType);
 		const list = names.map((name) => (isValue(name) ? name : `type ${name}`));
 		return names.some(isValue) ?
 				`import { ${list.join(', ')} } from ${quote(path)};`
 			:	`import type { ${names.join(', ')} } from ${quote(path)};`;
-	});
-	return [...lines, runtime].join('\n');
+	};
+	const isRelative = (path: string) => path.startsWith('.');
+	const packages = paths.filter((path) => !isRelative(path)).sort(compare);
+	const files = paths
+		.filter(isRelative)
+		.sort((a, b) => climbs(b) - climbs(a) || compare(a, b));
+	return blocks([packages.map(write).join('\n'), files.map(write).join('\n')]);
 }
+
+/** How many folders up a path starts. */
+const climbs = (path: string): number => path.match(/\.\.\//g)?.length ?? 0;
+
+const { compare } = new Intl.Collator('en', {
+	caseFirst: 'upper',
+	numeric: true,
+});
 
 const key = (name: string): string => (isIdentifier(name) ? name : quote(name));
 

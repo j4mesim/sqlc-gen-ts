@@ -19,7 +19,7 @@
 	},
 	"scripts": {
 		"build": "tsc -p tsconfig.build.json",
-		"check": "tsc && prettier --check .",
+		"check": "tsc && eslint . && prettier --check .",
 		"proto": "buf generate src/proto --template buf.gen.yaml"
 	},
 	"dependencies": {
@@ -28,9 +28,14 @@
 	},
 	"devDependencies": {
 		"@bufbuild/protoc-gen-es": "^2.17.0",
+		"@eslint/js": "^10.0.1",
 		"@types/node": "^22.20.8",
 		"@types/pg": "^8.23.1",
+		"eslint": "^10.17.0",
+		"eslint-config-prettier": "^10.2.0",
+		"eslint-plugin-simple-import-sort": "^14.0.0",
 		"pg": "^8.23.1",
-		"typescript": "^7.1.2"
+		"typescript": "^6.0.3",
+		"typescript-eslint": "^8.77.0"
 	}
 }

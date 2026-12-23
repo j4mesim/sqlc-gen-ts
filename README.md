@@ -23,6 +23,7 @@ export async function selectAuthor(
 - **The types are true.** Each column is decoded by the type sqlc knows. `pg`'s own parsers are global, and `pg.types.setTypeParser` anywhere in an app changes them; generated code doesn't use them.
 - **What the types rule out is an error.** A null where sqlc promised none, an enum value the code doesn't know, or several rows for `:one` throws a `DecodeError`.
 - **It satisfies Prettier.** The plugin loads the Prettier installed in your project, with your config, your plugins and `.editorconfig`.
+- **It passes strict checks.** The output has no `any` and no `!`, compiles with `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`, and is linted here with typescript-eslint's `strictTypeChecked` and `stylisticTypeChecked`, except that it writes `type` and not `interface`.
 - **Tables and enums are shared types.** Every query that returns a whole `author` returns the same `Author`.
 
 ## Use it

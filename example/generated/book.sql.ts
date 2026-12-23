@@ -3,10 +3,10 @@
 import { type AuthorID, decodeAuthorID } from '../ids.ts';
 import { type Meta, type Note, parseMeta } from '../meta.ts';
 import {
+	asGenre,
 	type Author,
 	type Book,
 	type Genre,
-	asGenre,
 	toAuthor,
 	toBook,
 } from './models.ts';

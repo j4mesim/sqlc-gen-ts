@@ -1,10 +1,15 @@
-import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, test } from 'node:test';
+
+import { create, type MessageInitShape } from '@bufbuild/protobuf';
+import { Linter } from 'eslint';
+import simpleImportSort from 'eslint-plugin-simple-import-sort';
 import * as prettier from 'prettier';
+import ts from 'typescript-eslint';
+
 import { generate } from '../src/generate.ts';
 import { createNamer, lowerFirst, numberRepeats } from '../src/names.ts';
 import {
@@ -279,6 +284,28 @@ test('models no query uses can be left out, whatever they hold', async () => {
 	assert.deepEqual(types, ['Role', 'Team', 'User']);
 	const mood = await textOf('models.ts', { enums: setup.enums });
 	assert.match(mood, /export type Mood/);
+});
+
+test('imports are in the order simple-import-sort wants', async () => {
+	const from = ['./b', 'ulid', '../../z', '../a', '@scope/x', './a10', './a9'];
+	const text = await textOf('team.sql.ts', {
+		...one({ columns: from.map((_, index) => column('c', `t${index}`)) }),
+		options: {
+			overrides: from.map((path, index) => ({
+				db_type: `t${index}`,
+				type: `T${index}`,
+				from: path,
+				decode: `decode${index}`,
+			})),
+		},
+	});
+	const messages = new Linter().verify(text, {
+		languageOptions: { parser: ts.parser },
+		plugins: { sort: simpleImportSort },
+		rules: { 'sort/imports': 'error' },
+	});
+	assert.deepEqual(messages, []);
+	assert.match(text, /@scope/);
 });
 
 test('parameters are sent in the order of their numbers', async () => {

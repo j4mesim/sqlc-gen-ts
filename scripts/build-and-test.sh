@@ -40,6 +40,7 @@ case ${1:-all} in
 all)
 	build "$root"
 	(cd "$root/example" && sqlc diff)
+	(cd "$root" && npx eslint .)
 	start_postgres
 	run_tests "$root"
 	;;

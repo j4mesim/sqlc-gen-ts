@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, beforeEach, test } from 'node:test';
+
 import pg from 'pg';
+
 import * as author from '../example/generated/author.sql.ts';
 import * as book from '../example/generated/book.sql.ts';
 import * as sample from '../example/generated/sample.sql.ts';

@@ -1,5 +1,7 @@
-import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
 import { buffer } from 'node:stream/consumers';
+
+import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
+
 import { generate } from './generate.ts';
 import {
 	GenerateRequestSchema,

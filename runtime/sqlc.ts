@@ -39,9 +39,11 @@ export async function execute(
 	return result.rowCount ?? 0;
 }
 
-export function atMostOne<T>(query: string, rows: T[]): T | undefined {
+export function atMostOne<T>(name: string, rows: T[]): T | undefined {
 	if (rows.length > 1) {
-		throw new DecodeError(`${query} is :one but found ${rows.length} rows`);
+		throw new DecodeError(
+			`${name} is :one but found ${String(rows.length)} rows`,
+		);
 	}
 	return rows[0];
 }
@@ -91,11 +93,13 @@ const timestamp =
 /** Reads a `timestamptz`. A `Date` holds milliseconds, so microseconds go. */
 export function asDate(text: string): Date {
 	const parts = timestamp.exec(text);
-	if (!parts) throw new DecodeError(`"${text}" doesn't fit in a Date`);
+	if (!parts) {
+		throw new DecodeError(`"${text}" doesn't fit in a Date`);
+	}
 	const number = (index: number) => Number(parts[index] ?? 0);
 	const date = new Date(0);
 	date.setUTCFullYear(
-		parts[12] ? 1 - number(1) : number(1),
+		parts[12] === ' BC' ? 1 - number(1) : number(1),
 		number(2) - 1,
 		number(3),
 	);
@@ -117,7 +121,7 @@ export function asDate(text: string): Date {
 export const asEnum =
 	<T extends string>(name: string, values: readonly T[]) =>
 	(text: string): T => {
-		const value = values.find((value) => value === text);
+		const value = values.find((known) => known === text);
 		if (value === undefined) {
 			throw new DecodeError(`"${text}" is not in enum ${name}`);
 		}
@@ -130,7 +134,9 @@ export const asArray =
 	(text: string): T[] => {
 		// Bounds come first when they don't start at 1, as in `[0:1]={a,b}`.
 		const body = text.slice(text.indexOf('{') + 1, -1);
-		if (body === '') return [];
+		if (body === '') {
+			return [];
+		}
 		const items = body.match(/"(?:[^"\\]|\\.)*"|[^,]+/gs) ?? [];
 		return items.map((item) => {
 			if (item === 'NULL') {
