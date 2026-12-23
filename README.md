@@ -1,4 +1,4 @@
-# sqlc-gen-ts
+# sqlc-gen-typescript
 
 Write SQL, get typed TypeScript functions, for PostgreSQL with [node-postgres](https://node-postgres.com) (`pg`) and for SQLite with [better-sqlite3](https://github.com/WiseLibs/better-sqlite3). This is a plugin for [sqlc](https://sqlc.dev): sqlc checks your queries against your schema, and the plugin writes the TypeScript that runs them, formatted by your project's own Prettier.
 
@@ -35,7 +35,7 @@ version: '2'
 plugins:
   - name: ts
     process:
-      cmd: /path/to/sqlc-gen-ts/bin/sqlc-gen-ts
+      cmd: /path/to/sqlc-gen-typescript/bin/sqlc-gen-typescript
     env: [PATH] # so that it finds node
 sql:
   - engine: postgresql # or sqlite
