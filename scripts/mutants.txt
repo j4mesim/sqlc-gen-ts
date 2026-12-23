@@ -133,6 +133,6 @@ src/plan.ts	return [...ofParams, ...ofScalar(query.command.id)];	return ofParams
 src/place.ts	if (lost !== undefined) {	if (lost === '') {	a parameter that sqlc left in the SQL is sent
 runtime/lists.ts	length === 0 ?	length < 0 ?	an empty list isn't SQL
 runtime/lists.ts	values: values.flat()	values	a list is sent as one parameter
-src/plan.ts	nullable: isUnknown || (	nullable: (	a null of an unknown type throws
+src/plan.ts	nullable: isUnknown || (	nullable: (isUnknown && false) || (	a null of an unknown type throws
 src/plan.ts	type: 'unknown',	type: 'any',	an unknown type is any
 src/write.ts	type === 'unknown' ? type : 	∅	unknown is joined with null or undefined
