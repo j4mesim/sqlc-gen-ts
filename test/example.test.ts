@@ -7,6 +7,7 @@ import pg from 'pg';
 import * as author from '../example/generated/author.sql.ts';
 import * as book from '../example/generated/book.sql.ts';
 import * as sample from '../example/generated/sample.sql.ts';
+import * as sqlc from '../example/generated/sqlc.ts';
 import { encodeAuthorID } from '../example/ids.ts';
 
 // What an app may do for its other queries. The generated types have to hold.
@@ -298,6 +299,16 @@ test('instants match PostgreSQL in any time zone', async () => {
 			/doesn't fit in a Date/,
 		);
 	});
+});
+
+test('text of another type is an error, as after a schema change', () => {
+	assert.throws(() => sqlc.asNumber('Jane'), /"Jane" is not a number/);
+	assert.throws(() => sqlc.asNumber(''), /"" is not a number/);
+	assert.throws(() => sqlc.asBoolean('true'), /"true" is not a boolean/);
+	assert.equal(sqlc.asBoolean('f'), false);
+	assert.throws(() => sqlc.asBytes('\\x0zz0'), /other than hex/);
+	assert.throws(() => sqlc.asBytes('abc'), /bytea_output/);
+	assert.throws(() => sqlc.asDate('23/12/2026 01:02:03 UTC'), /DateStyle/);
 });
 
 test('an enum value newer than the generated code is an error', async () => {

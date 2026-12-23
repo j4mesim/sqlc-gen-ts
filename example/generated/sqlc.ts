@@ -74,9 +74,20 @@ export function readNullable<T>(
 
 export const asText = (text: string): string => text;
 
-export const asNumber = (text: string): number => Number(text);
+export function asNumber(text: string): number {
+	const number = Number(text);
+	if (text === '' || (Number.isNaN(number) && text !== 'NaN')) {
+		throw new DecodeError(`"${text}" is not a number`);
+	}
+	return number;
+}
 
-export const asBoolean = (text: string): boolean => text === 't';
+export function asBoolean(text: string): boolean {
+	if (text !== 't' && text !== 'f') {
+		throw new DecodeError(`"${text}" is not a boolean`);
+	}
+	return text === 't';
+}
 
 export const asJSON = (text: string): unknown => JSON.parse(text);
 
@@ -84,7 +95,12 @@ export function asBytes(text: string): Buffer {
 	if (!text.startsWith('\\x')) {
 		throw new DecodeError("bytea needs PostgreSQL's bytea_output to be hex");
 	}
-	return Buffer.from(text.slice(2), 'hex');
+	const bytes = Buffer.from(text.slice(2), 'hex');
+	// Buffer stops at the first thing that isn't hex.
+	if (bytes.length * 2 !== text.length - 2) {
+		throw new DecodeError('bytea holds something other than hex');
+	}
+	return bytes;
 }
 
 const timestamp =
@@ -94,7 +110,9 @@ const timestamp =
 export function asDate(text: string): Date {
 	const parts = timestamp.exec(text);
 	if (!parts) {
-		throw new DecodeError(`"${text}" doesn't fit in a Date`);
+		throw new DecodeError(
+			`"${text}" doesn't fit in a Date, or PostgreSQL's DateStyle isn't ISO`,
+		);
 	}
 	const number = (index: number) => Number(parts[index] ?? 0);
 	const date = new Date(0);

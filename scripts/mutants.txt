@@ -4,7 +4,7 @@ runtime/sqlc.ts	rows.length > 1	rows.length > 2	:one accepts two rows
 runtime/sqlc.ts	return result.rowCount ?? 0	return result.rows.length	:execrows counts returned rows
 runtime/sqlc.ts	if (text === null || text === undefined) {	if (text === null) return null as T;if (text === undefined) {	a null passes for a value that never is
 runtime/sqlc.ts	text === null || text === undefined ? null : decode(text)	text ? decode(text) : null	an empty text becomes null
-runtime/sqlc.ts	text === 't'	text !== ''	false is read as true
+runtime/sqlc.ts	return text === 't';	return text !== '';	false is read as true
 runtime/sqlc.ts	text.slice(2), 'hex'	text.slice(2), 'utf8'	bytea is read as text
 runtime/sqlc.ts	.slice(0, 3)),	.slice(0, 2)),	milliseconds lose a digit
 runtime/sqlc.ts	.padEnd(3, '0')	∅	a fraction of .4 is 4 milliseconds
@@ -70,3 +70,7 @@ src/plan.ts	(column.originalName || column.name) === own.name &&	∅	a table's c
 src/plan.ts	sameType(column, own) &&	(sameType(column, own) || true) &&	a CTE named like a table is that table
 src/plan.ts	isArray || arrayDims > 0,	∅	a list of a table's column is that column
 src/plan.ts	whole && query.columns.length > 1	whole	a table's only column comes in an object
+runtime/sqlc.ts	Number.isNaN(number) && text !== 'NaN'	Number.isNaN(number) && text === ''	text is read as the number NaN
+runtime/sqlc.ts	text === '' || (	(	an empty text is read as the number 0
+runtime/sqlc.ts	text !== 't' && text !== 'f'	text === ''	any text is read as a boolean
+runtime/sqlc.ts	bytes.length * 2 !== text.length - 2	bytes.length < 0	bytea is cut where it isn't hex
