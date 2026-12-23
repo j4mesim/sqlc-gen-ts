@@ -1,0 +1,393 @@
+import { create, type MessageInitShape } from '@bufbuild/protobuf';
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, test } from 'node:test';
+import * as prettier from 'prettier';
+import { generate } from '../src/generate.ts';
+import { createNamer, lowerFirst, numberRepeats } from '../src/names.ts';
+import {
+	ColumnSchema,
+	GenerateRequestSchema,
+	type QuerySchema,
+} from '../src/proto/codegen_pb.ts';
+
+const home = process.cwd();
+afterEach(() => process.chdir(home));
+
+type ColumnInit = MessageInitShape<typeof ColumnSchema>;
+type QueryInit = MessageInitShape<typeof QuerySchema>;
+
+type ColumnMore = {
+	notNull?: boolean;
+	isArray?: boolean;
+	arrayDims?: number;
+	isSqlcSlice?: boolean;
+	originalName?: string;
+	table?: { name: string };
+	embedTable?: { name: string };
+};
+
+const column = (name: string, type: string, more: ColumnMore = {}) =>
+	create(ColumnSchema, { name, type: { name: type }, notNull: true, ...more });
+
+const select = (more: QueryInit = {}): QueryInit => ({
+	name: 'SelectAll',
+	cmd: ':many',
+	text: 'select name from team',
+	filename: 'team.sql',
+	columns: [column('name', 'text')],
+	...more,
+});
+
+type Setup = {
+	queries?: QueryInit[];
+	options?: unknown;
+	engine?: string;
+	tables?: { rel: { name: string }; columns: ColumnInit[] }[];
+	enums?: { name: string; vals: string[] }[];
+	folder?: string;
+};
+
+function run(setup: Setup) {
+	const request = create(GenerateRequestSchema, {
+		settings: {
+			engine: setup.engine ?? 'postgresql',
+			codegen: { out: setup.folder ?? 'out' },
+		},
+		catalog: {
+			defaultSchema: 'public',
+			schemas: [
+				{
+					name: 'public',
+					tables: setup.tables ?? [],
+					enums: setup.enums ?? [],
+				},
+			],
+		},
+		queries: setup.queries ?? [select()],
+		pluginOptions: new TextEncoder().encode(
+			JSON.stringify(setup.options ?? {}),
+		),
+	});
+	return generate(request);
+}
+
+async function textOf(name: string, setup: Setup): Promise<string> {
+	const files = await run(setup);
+	const file = files.find((file) => file.name === name);
+	assert(file, `no ${name} in ${files.map(({ name }) => name).join(', ')}`);
+	return file.text;
+}
+
+const refusals: [why: string, message: RegExp, setup: Setup][] = [
+	['another engine', /only engine postgresql/, { engine: 'mysql' }],
+	['a command', /:copyfrom is not supported/, one({ cmd: ':copyfrom' })],
+	['no columns', /returns no columns/, one({ columns: [] })],
+	[
+		'an unknown type',
+		/can't tell the type of SelectAll\.x; add a cast/,
+		one({ columns: [column('x', 'any')] }),
+	],
+	[
+		'arrays of arrays',
+		/array of arrays/,
+		one({ columns: [column('x', 'text', { isArray: true, arrayDims: 2 })] }),
+	],
+	[
+		'arrays of box',
+		/arrays of box/,
+		one({ columns: [column('x', 'box', { isArray: true })] }),
+	],
+	[
+		'sqlc.slice',
+		/use "= any\(@ids::type\[\]\)"/,
+		one({
+			params: [
+				{ number: 1, column: column('ids', 'int4', { isSqlcSlice: true }) },
+			],
+		}),
+	],
+	[
+		'an embed of no table',
+		/no table nope to embed/,
+		one({ columns: [column('x', '', { embedTable: { name: 'nope' } })] }),
+	],
+	[
+		'two functions of one name',
+		/team\.sql: two things would be named selectAll/,
+		{ queries: [select(), select({ name: 'selectAll' })] },
+	],
+	[
+		'two tables of one name',
+		/models: two things would be named UserTeam/,
+		{
+			tables: [
+				{ rel: { name: 'user_team' }, columns: [] },
+				{ rel: { name: 'userTeam' }, columns: [] },
+			],
+		},
+	],
+	['an unknown option', /unknown "overides"/, { options: { overides: [] } }],
+	[
+		'an unknown extension',
+		/must be none, js or ts/,
+		{ options: { import_extension: 'mjs' } },
+	],
+	[
+		'an omit_unused_models that is no boolean',
+		/must be true or false/,
+		{ options: { omit_unused_models: 'yes' } },
+	],
+	['overrides that are no list', /must be a list/, override({})],
+	['initialisms that are no words', /list of words/, initialisms([1])],
+	['an override without a type', /needs a type/, override([{ column: 'a.b' }])],
+	[
+		'an override of nothing',
+		/needs either db_type or column/,
+		override([{ type: 'X' }]),
+	],
+	[
+		'an override of two things',
+		/needs either db_type or column/,
+		override([{ type: 'X', db_type: 'text', column: 'a.b' }]),
+	],
+	[
+		'a type that cannot be imported',
+		/"X\[\]" is not a name/,
+		override([{ type: 'X[]', from: './x', db_type: 'text' }]),
+	],
+	[
+		'a decode that cannot be called',
+		/"a b" is not a name/,
+		override([{ type: 'X', decode: 'a b', db_type: 'text' }]),
+	],
+	[
+		'an override key',
+		/unknown "import"/,
+		override([{ type: 'X', import: './x', db_type: 'text' }]),
+	],
+	[
+		'an override value',
+		/type must be a text/,
+		override([{ type: 1, db_type: 'text' }]),
+	],
+];
+
+function one(query: QueryInit): Setup {
+	return { queries: [select(query)] };
+}
+
+function override(overrides: unknown): Setup {
+	return { options: { overrides } };
+}
+
+function initialisms(words: unknown[]): Setup {
+	return { options: { initialisms: words } };
+}
+
+refusals.forEach(([why, message, setup]) =>
+	test(`refuses ${why}`, () =>
+		assert.rejects(run(setup), { name: 'Refusal', message })),
+);
+
+test('imports get the extension that was asked for', async () => {
+	const importOf = async (options: object) =>
+		/from "(.*sqlc.*)"/.exec(await textOf('team.sql.ts', { options }))?.[1];
+	// Prettier's own defaults apply outside any project.
+	process.chdir(await mkdtemp(join(tmpdir(), 'none-')));
+	assert.equal(await importOf({}), './sqlc');
+	assert.equal(await importOf({ import_extension: 'js' }), './sqlc.js');
+	assert.equal(await importOf({ import_extension: 'ts' }), './sqlc.ts');
+});
+
+test('an override of a column wins over one of its type', async () => {
+	const table = { table: { name: 'team' }, originalName: 'name' };
+	const text = await textOf('team.sql.ts', {
+		...one({
+			columns: [column('name', 'text', table), column('other', 'text')],
+		}),
+		options: {
+			overrides: [
+				{ db_type: 'text', type: 'ByType', from: './x' },
+				{ column: 'public.team.name', type: 'ByColumn', from: './x' },
+			],
+		},
+	});
+	assert.match(text, /name: ByColumn\b/);
+	assert.match(text, /other: ByType\b/);
+});
+
+test('a row is a table only when it matches exactly', async () => {
+	const team = { table: { name: 'team' } };
+	const typeOf = async (columns: ReturnType<typeof column>[]) => {
+		const text = await textOf('team.sql.ts', {
+			tables: [
+				{
+					rel: { name: 'team' },
+					columns: [column('team', 'uuid'), column('name', 'text')],
+				},
+			],
+			queries: [select({ columns })],
+		});
+		return /Promise<(\w+)\[\]>/.exec(text)?.[1];
+	};
+	const id = column('team', 'uuid', team);
+	const name = column('name', 'text', team);
+	assert.equal(await typeOf([id, name]), 'Team');
+	assert.equal(await typeOf([name, id]), 'SelectAllRow');
+	assert.equal(await typeOf([id, name, name]), 'SelectAllRow');
+	assert.equal(await typeOf([id]), 'string');
+	// As after an outer join.
+	const nullable = column('name', 'text', { ...team, notNull: false });
+	assert.equal(await typeOf([id, nullable]), 'SelectAllRow');
+	const other = { table: { name: 'other' } };
+	const others = [column('team', 'uuid', other), column('name', 'text', other)];
+	assert.equal(await typeOf(others), 'SelectAllRow');
+});
+
+test('models no query uses can be left out, whatever they hold', async () => {
+	const own = column('role', 'role', { table: { name: 'team' } });
+	const embed = column('user', '', { embedTable: { name: 'user' } });
+	const setup = {
+		tables: [
+			{ rel: { name: 'team' }, columns: [own] },
+			{ rel: { name: 'user' }, columns: [column('user', 'uuid')] },
+			{
+				rel: { name: 'matrix' },
+				columns: [column('cells', 'text', { arrayDims: 2 })],
+			},
+		],
+		enums: [
+			{ name: 'role', vals: ['owner'] },
+			{ name: 'mood', vals: ['happy'] },
+		],
+		queries: [
+			select({ columns: [own] }),
+			select({ name: 'SelectUsers', columns: [embed] }),
+		],
+	};
+	await assert.rejects(run(setup), /array of arrays/);
+	const text = await textOf('models.ts', {
+		...setup,
+		options: { omit_unused_models: true },
+	});
+	const types = [...text.matchAll(/export type (\w+)/g)].map(
+		([, name]) => name,
+	);
+	assert.deepEqual(types, ['Role', 'Team', 'User']);
+	const mood = await textOf('models.ts', { enums: setup.enums });
+	assert.match(mood, /export type Mood/);
+});
+
+test('parameters are sent in the order of their numbers', async () => {
+	const text = await textOf(
+		'team.sql.ts',
+		one({
+			params: [
+				{ number: 2, column: column('second', 'text') },
+				{ number: 1, column: column('first', 'text') },
+			],
+		}),
+	);
+	assert.match(text, /\[\s*params\.first,\s*params\.second,?\s*\]/);
+});
+
+test('names', () => {
+	const { type, property } = createNamer(['url', 'ID']);
+	assert.equal(property('user_id'), 'userID');
+	assert.equal(property('url_path'), 'urlPath');
+	assert.equal(property('userName'), 'userName');
+	assert.equal(property('ALL_CAPS'), 'allCaps');
+	assert.equal(property('?column?'), 'column');
+	assert.equal(property('??'), '');
+	assert.equal(type('image_url'), 'ImageURL');
+	assert.equal(type('2fa'), '_2fa');
+	assert.equal(lowerFirst('SelectOne'), 'selectOne');
+	assert.equal(lowerFirst('HTTPLog'), 'httpLog');
+	assert.deepEqual(numberRepeats(['a', 'a2', 'a', 'a']), [
+		'a',
+		'a2',
+		'a3',
+		'a4',
+	]);
+});
+
+const styles: Record<string, prettier.Options> = {
+	defaults: {},
+	tabs: {
+		useTabs: true,
+		singleQuote: true,
+		experimentalTernaries: true,
+		bracketSameLine: true,
+		singleAttributePerLine: true,
+	},
+	narrow: { printWidth: 40, semi: false, trailingComma: 'none' },
+	wide: { printWidth: 200, arrowParens: 'avoid', quoteProps: 'consistent' },
+	odd: { tabWidth: 3, bracketSpacing: false, objectWrap: 'collapse' },
+};
+
+Object.entries(styles).forEach(([name, style]) =>
+	test(`satisfies the project's Prettier: ${name}`, async () => {
+		const root = await mkdtemp(join(tmpdir(), 'style-'));
+		await writeFile(join(root, '.prettierrc.json'), JSON.stringify(style));
+		const folder = join(root, 'src', 'db');
+		const params = ['first', 'second', 'third'].map((name, index) => ({
+			number: index + 1,
+			column: column(name, 'timestamptz', { notNull: false }),
+		}));
+		const columns = [column('a', 'text'), column('b-c', 'jsonb')];
+		const files = await run({
+			folder,
+			tables: [{ rel: { name: 'team' }, columns }],
+			queries: [select({ params, columns }), select({ name: 'Delete' })],
+		});
+		assert.equal(files.length, 3);
+		const checks = files.map(({ name, text }) =>
+			prettier.check(text, { ...style, filepath: join(folder, name) }),
+		);
+		assert.deepEqual(await Promise.all(checks), [true, true, true]);
+	}),
+);
+
+test('reads .editorconfig, as the Prettier command does', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'editor-'));
+	await writeFile(
+		join(root, '.editorconfig'),
+		'root = true\n[*]\nindent_style = tab\n',
+	);
+	const text = await textOf('team.sql.ts', { folder: join(root, 'db') });
+	assert.match(text, /^\treturn rows/m);
+});
+
+test("uses the project's own Prettier and its plugins", async () => {
+	const root = await mkdtemp(join(tmpdir(), 'own-'));
+	const install = async (name: string, code: string) => {
+		const folder = join(root, 'node_modules', name);
+		await mkdir(folder, { recursive: true });
+		await writeFile(
+			join(folder, 'package.json'),
+			JSON.stringify({ name, type: 'module', exports: './index.js' }),
+		);
+		await writeFile(join(folder, 'index.js'), code);
+	};
+	await install(
+		'prettier',
+		`export * from ${JSON.stringify(import.meta.resolve('prettier'))};
+		import * as real from ${JSON.stringify(import.meta.resolve('prettier'))};
+		export const format = async (text, options) =>
+			'// own\\n' + (await real.format(text, options));`,
+	);
+	await install(
+		'prettier-plugin-mine',
+		'process.env.PLUGIN_LOADED = "yes"; export const languages = [];',
+	);
+	await writeFile(
+		join(root, '.prettierrc.json'),
+		JSON.stringify({ plugins: ['prettier-plugin-mine'] }),
+	);
+	const text = await textOf('team.sql.ts', { folder: join(root, 'db') });
+	assert.match(text, /^\/\/ own\n/);
+	assert.equal(process.env['PLUGIN_LOADED'], 'yes');
+});
