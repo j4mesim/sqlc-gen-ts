@@ -12,6 +12,7 @@ export type Row = readonly (Value | null)[];
 export type Client = { prepare(text: string): Statement };
 
 type Statement = {
+	reader: boolean;
 	safeIntegers(on: boolean): Statement;
 	raw(on: boolean): Statement;
 	all(...values: unknown[]): unknown[];
@@ -31,7 +32,11 @@ export function execute(
 	params: unknown[],
 ): number {
 	const { text, values } = expandLists(sql, params);
-	return client.prepare(text).run(...values).changes;
+	const statement = client.prepare(text);
+	// better-sqlite3 won't `run` what returns rows.
+	return statement.reader ?
+			statement.all(...values).length
+		:	statement.run(...values).changes;
 }
 
 // SQLite stores any type of value in any column, so every value is checked.
@@ -76,7 +81,13 @@ export function asBoolean(value: Value): boolean {
 	return value === 1n;
 }
 
-export const asJSON = (value: Value): unknown => JSON.parse(asText(value));
+export function asJSON(value: Value): unknown {
+	if (typeof value === 'object') {
+		throw mismatch(value, 'JSON');
+	}
+	// SQLite stores the text of a number as a number in a `json` column.
+	return typeof value === 'string' ? JSON.parse(value) : Number(value);
+}
 
 export function asBytes(value: Value): Buffer {
 	if (typeof value !== 'object') {
@@ -88,7 +99,12 @@ export function asBytes(value: Value): Buffer {
 export const encodeJSON = (value: unknown): unknown => JSON.stringify(value);
 
 // better-sqlite3 sends a number as a real, and refuses a boolean.
-export const encodeInteger = (value: string | number | bigint): bigint =>
-	BigInt(value);
+export function encodeInteger(value: string | number | bigint): bigint {
+	if (typeof value === 'string' && !/^-?\d+$/.test(value)) {
+		// BigInt reads an empty text as 0.
+		throw new TypeError(`"${value}" is not an integer`);
+	}
+	return BigInt(value);
+}
 
 export const encodeBoolean = (value: boolean): bigint => (value ? 1n : 0n);

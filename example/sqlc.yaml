@@ -2,15 +2,15 @@ version: '2'
 plugins:
   - name: ts
     process:
-      cmd: ../bin/sqlc-gen-node-postgres
+      cmd: ../bin/sqlc-gen-ts
     env: [PATH]
 sql:
   - engine: postgresql
-    schema: schema.sql
-    queries: queries
+    schema: postgres/schema.sql
+    queries: postgres/queries
     codegen:
       - plugin: ts
-        out: generated
+        out: postgres/generated
         options:
           import_extension: ts
           initialisms: [url]
@@ -30,3 +30,17 @@ sql:
             - db_type: bigint
               type: bigint
               decode: BigInt
+  - engine: sqlite
+    schema: sqlite/schema.sql
+    queries: sqlite/queries
+    codegen:
+      - plugin: ts
+        out: sqlite/generated
+        options:
+          import_extension: ts
+          overrides:
+            - db_type: unixtime
+              type: Date
+              from: ../time.ts
+              decode: decodeTime
+              encode: encodeTime

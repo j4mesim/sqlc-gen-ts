@@ -62,7 +62,7 @@ function postgresScalar(name: string): EngineScalar {
 }
 
 export const postgres: Engine = {
-	runtime: ['postgres.ts', 'shared.ts'],
+	runtime: ['postgres.ts', 'enums.ts', 'shared.ts'],
 	isSync: false,
 	isText: true,
 	defaultSchema: 'public',

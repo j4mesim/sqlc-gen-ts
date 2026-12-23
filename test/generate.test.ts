@@ -93,7 +93,26 @@ async function textOf(name: string, setup: Setup): Promise<string> {
 }
 
 const refusals: [why: string, message: RegExp, setup: Setup][] = [
-	['another engine', /only engine postgresql/, { engine: 'mysql' }],
+	['another engine', /engine oracle is not supported/, { engine: 'oracle' }],
+	[
+		'a type SQLite lets anyone make up',
+		/no TypeScript type for unixtime; add an override/,
+		{ engine: 'sqlite', ...one({ columns: [column('x', 'unixtime')] }) },
+	],
+	[
+		'a nameless parameter beside a list',
+		/SelectAll uses \? beside sqlc\.slice; name every parameter/,
+		{
+			engine: 'sqlite',
+			...one({
+				text: 'select name from team where a = ? and b in (/*SLICE:ids*/?)',
+				params: [
+					{ number: 1, column: column('a', 'text') },
+					{ number: 2, column: column('ids', 'text', { isSqlcSlice: true }) },
+				],
+			}),
+		},
+	],
 	['a command', /:copyfrom is not supported/, one({ cmd: ':copyfrom' })],
 	['no columns', /returns no columns/, one({ columns: [] })],
 	[
@@ -152,8 +171,8 @@ const refusals: [why: string, message: RegExp, setup: Setup][] = [
 	],
 	[
 		'a decode named like a variable of ours',
-		/uses the name "text" itself/,
-		override([{ type: 'X', from: './x', decode: 'text', db_type: 'text' }]),
+		/uses the name "value" itself/,
+		override([{ type: 'X', from: './x', decode: 'value', db_type: 'text' }]),
 	],
 	[
 		'sqlc.slice',
@@ -466,6 +485,27 @@ test('parameters are sent in the order of their numbers', async () => {
 		}),
 	);
 	assert.match(text, /\[\s*params\.first,\s*params\.second,?\s*\]/);
+});
+
+test('a ? in a string, a name or a comment is no parameter', async () => {
+	const kept = `'?1' "?1" \`?1\` [?1] /* ?1 ' */`;
+	const text = await textOf('team.sql.ts', {
+		engine: 'sqlite',
+		...one({
+			text: `select ${kept}, ?2 -- it's ?1\n, ?1, ?2`,
+			params: [
+				{ number: 1, column: column('first', 'text') },
+				{ number: 2, column: column('second', 'text') },
+			],
+		}),
+	});
+	const sent = text.replaceAll('\\`', '`');
+	assert(sent.includes(`select ${kept}, ? -- it's ?1\n, ?, ?`), sent);
+	assert.match(
+		text,
+		/\[\s*params\.second,\s*params\.first,\s*params\.second,?\s*\]/,
+	);
+	assert.match(text, /second: string;\s*first: string/);
 });
 
 test('names', () => {

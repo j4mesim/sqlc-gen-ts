@@ -4,11 +4,11 @@ import { after, beforeEach, test } from 'node:test';
 
 import pg from 'pg';
 
-import * as author from '../example/generated/author.sql.ts';
-import * as book from '../example/generated/book.sql.ts';
-import * as sample from '../example/generated/sample.sql.ts';
-import * as sqlc from '../example/generated/sqlc.ts';
-import { encodeAuthorID } from '../example/ids.ts';
+import * as author from '../example/postgres/generated/author.sql.ts';
+import * as book from '../example/postgres/generated/book.sql.ts';
+import * as sample from '../example/postgres/generated/sample.sql.ts';
+import * as sqlc from '../example/postgres/generated/sqlc.ts';
+import { encodeAuthorID } from '../example/postgres/ids.ts';
 
 // What an app may do for its other queries. The generated types have to hold.
 [16, 17, 20, 23, 114, 700, 701, 1009, 1082, 1184, 1700, 3802].forEach((oid) =>
@@ -359,7 +359,7 @@ test('text of another type is an error, as after a schema change', () => {
 });
 
 test('an enum value newer than the generated code is an error', async () => {
-	const { asGenre } = await import('../example/generated/models.ts');
+	const { asGenre } = await import('../example/postgres/generated/models.ts');
 	assert.throws(() => asGenre('poetry'), {
 		message: '"poetry" is not in enum genre',
 	});

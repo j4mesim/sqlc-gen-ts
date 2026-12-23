@@ -40,16 +40,6 @@ export function readNullable<T>(
 	return value === null || value === undefined ? null : decode(value);
 }
 
-export const asEnum =
-	<T extends string>(name: string, values: readonly T[]) =>
-	(text: Value): T => {
-		const value = values.find((known) => known === text);
-		if (value === undefined) {
-			throw new DecodeError(`"${String(text)}" is not in enum ${name}`);
-		}
-		return value;
-	};
-
 export const encodeNullable = <T>(
 	value: T | null,
 	encode: (value: T) => unknown,
