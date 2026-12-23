@@ -16,6 +16,7 @@ import {
 	ColumnSchema,
 	GenerateRequestSchema,
 	type QuerySchema,
+	type SchemaSchema,
 } from '../src/proto/codegen_pb.ts';
 
 const home = process.cwd();
@@ -53,6 +54,7 @@ type Setup = {
 	tables?: { rel: { name: string }; columns: ColumnInit[] }[];
 	enums?: { name: string; vals: string[] }[];
 	folder?: string;
+	schemas?: MessageInitShape<typeof SchemaSchema>[];
 	schema?: string[];
 	paths?: string[];
 };
@@ -67,7 +69,7 @@ function run(setup: Setup) {
 		},
 		catalog: {
 			defaultSchema: 'public',
-			schemas: [
+			schemas: setup.schemas ?? [
 				{
 					name: 'public',
 					tables: setup.tables ?? [],
@@ -120,6 +122,16 @@ const refusals: [why: string, message: RegExp, setup: Setup][] = [
 		{ schema: ['schema.sql', '*.sql'], paths: ['db'] },
 	],
 	[
+		'an override of a column that is not there',
+		/there is no column team\.nmae; write table\.column/,
+		override([{ type: 'X', column: 'team.nmae' }]),
+	],
+	[
+		'a raw that is no boolean',
+		/raw must be true or false/,
+		override([{ type: 'X', raw: 'yes', db_type: 'text' }]),
+	],
+	[
 		'a type named like a table',
 		/models: two things would be named Team/,
 		{
@@ -145,7 +157,7 @@ const refusals: [why: string, message: RegExp, setup: Setup][] = [
 	],
 	[
 		'sqlc.slice',
-		/use "= any\(@ids::type\[\]\)"/,
+		/use "= any\(@ids::int4\[\]\)"/,
 		one({
 			params: [
 				{ number: 1, column: column('ids', 'int4', { isSqlcSlice: true }) },
@@ -245,6 +257,64 @@ test('imports get the extension that was asked for', async () => {
 	assert.equal(await importOf({ import_extension: 'ts' }), './sqlc.ts');
 });
 
+test('a raw override replaces our conversion', async () => {
+	const text = await textOf('team.sql.ts', {
+		...one({
+			columns: [column('x', 'timestamptz'), column('y', 'jsonb')],
+			params: [{ number: 1, column: column('x', 'timestamptz') }],
+		}),
+		...override([
+			{ db_type: 'timestamptz', type: 'string', raw: true },
+			{ db_type: 'jsonb', type: 'Big', from: './x', decode: 'big', raw: true },
+		]),
+	});
+	assert.match(text, /'?"?SelectAll\.x"?'?, sqlc\.asText\)/);
+	assert.match(text, /SelectAll\.y"?'?, big\)/);
+	assert.match(text, /\[params\.x\]/);
+	assert.doesNotMatch(text, /asDate|encodeDate|asJSON/);
+});
+
+test('an override means a type in one schema', async () => {
+	const inSchema = (name: string, schema: string) => ({
+		...column('x', name),
+		type: { name, schema },
+	});
+	const typesOf = async (db_type: string) => {
+		const text = await textOf('team.sql.ts', {
+			schemas: [
+				{ name: 'public', enums: [{ name: 'mood', vals: ['a'] }] },
+				{ name: 's2', enums: [{ name: 'mood', vals: ['b'] }] },
+			],
+			queries: [
+				{
+					...select(),
+					columns: [
+						inSchema('mood', ''),
+						inSchema('mood', 's2'),
+						inSchema('s2.mood', ''),
+					] as ReturnType<typeof column>[],
+				},
+			],
+			...override([{ db_type, type: 'X', from: './x', decode: 'toX' }]),
+		});
+		return [...text.matchAll(/\bx\d?: ([A-Z]\w*)/g)].map(([, type]) => type);
+	};
+	assert.deepEqual(await typesOf('mood'), ['X', 'S2Mood', 'S2Mood']);
+	assert.deepEqual(await typesOf('s2.mood'), ['Mood', 'X', 'X']);
+});
+
+test('an enum that only an override decodes is still written', async () => {
+	const text = await textOf('models.ts', {
+		enums: [{ name: 'mood', vals: ['a'] }],
+		...one({ columns: [column('x', 'mood')] }),
+		options: {
+			omit_unused_models: true,
+			overrides: [{ db_type: 'mood', type: 'X', from: './x', decode: 'toX' }],
+		},
+	});
+	assert.match(text, /asMood/);
+});
+
 test('built-in names are not imported', async () => {
 	const text = await textOf('team.sql.ts', {
 		...one({ columns: [column('x', 'numeric'), column('y', 'text')] }),
@@ -263,6 +333,7 @@ test('an override of a column wins over one of its type', async () => {
 		...one({
 			columns: [column('name', 'text', table), column('other', 'text')],
 		}),
+		tables: [{ rel: { name: 'team' }, columns: [column('name', 'text')] }],
 		options: {
 			overrides: [
 				{ db_type: 'text', type: 'ByType', from: './x' },
@@ -281,7 +352,11 @@ test('a row is a table only when it matches exactly', async () => {
 			tables: [
 				{
 					rel: { name: 'team' },
-					columns: [column('team', 'uuid'), column('name', 'text')],
+					columns: [
+						column('team', 'uuid'),
+						column('name', 'text'),
+						column('note', 'text'),
+					],
 				},
 			],
 			queries: [select({ columns })],
@@ -290,23 +365,38 @@ test('a row is a table only when it matches exactly', async () => {
 	};
 	const id = column('team', 'uuid', team);
 	const name = column('name', 'text', team);
-	assert.equal(await typeOf([id, name]), 'Team');
-	assert.equal(await typeOf([name, id]), 'SelectAllRow');
-	assert.equal(await typeOf([id, name, name]), 'SelectAllRow');
-	assert.equal(await typeOf([id]), 'string');
-	// As after an outer join.
-	const nullable = column('name', 'text', { ...team, notNull: false });
-	assert.equal(await typeOf([id, nullable]), 'SelectAllRow');
+	const note = column('note', 'text', team);
+	const own = { originalName: 'name', ...team };
 	const other = { table: { name: 'other' } };
-	const others = [column('team', 'uuid', other), column('name', 'text', other)];
-	assert.equal(await typeOf(others), 'SelectAllRow');
-	// As in `select other as name`, and in a CTE named team.
-	const alias = column('name', 'text', { ...team, originalName: 'other' });
-	assert.equal(await typeOf([id, alias]), 'SelectAllRow');
-	const cast = column('name', 'integer', team);
-	assert.equal(await typeOf([id, cast]), 'SelectAllRow');
-	const list = column('name', 'text', { ...team, isArray: true });
-	assert.equal(await typeOf([id, list]), 'SelectAllRow');
+	assert.equal(await typeOf([id, name, note]), 'Team');
+	assert.equal(await typeOf([id]), 'string');
+	const rows = {
+		'in another order': [id, note, name],
+		'with one more': [id, name, note, note],
+		'with one less': [id, name],
+		'as after an outer join': [
+			id,
+			column('name', 'text', { ...team, notNull: false }),
+			note,
+		],
+		'of another table': [
+			column('team', 'uuid', other),
+			column('name', 'text', other),
+			column('note', 'text', other),
+		],
+		'as in "other as name"': [
+			id,
+			column('name', 'text', { ...team, originalName: 'other' }),
+			note,
+		],
+		'as in "name as title"': [id, column('title', 'text', own), note],
+		'of a CTE named team': [id, column('name', 'integer', team), note],
+		'of lists': [id, column('name', 'text', { ...team, isArray: true }), note],
+	};
+	const types = Object.entries(rows).map(async ([why, columns]) => {
+		assert.equal(await typeOf(columns), 'SelectAllRow', why);
+	});
+	await Promise.all(types);
 });
 
 test('models no query uses can be left out, whatever they hold', async () => {
@@ -396,6 +486,7 @@ test('names', () => {
 		'a3',
 		'a4',
 	]);
+	assert.deepEqual(numberRepeats(['id', 'id', 'id2']), ['id', 'id3', 'id2']);
 });
 
 const styles: Record<string, prettier.Options> = {
@@ -409,6 +500,7 @@ const styles: Record<string, prettier.Options> = {
 	},
 	narrow: { printWidth: 40, semi: false, trailingComma: 'none' },
 	wide: { printWidth: 200, arrowParens: 'avoid', quoteProps: 'consistent' },
+	twice: { printWidth: 50, experimentalOperatorPosition: 'start' },
 	odd: { tabWidth: 3, bracketSpacing: false, objectWrap: 'collapse' },
 };
 

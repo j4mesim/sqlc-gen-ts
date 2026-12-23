@@ -2,6 +2,8 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import type { Options } from 'prettier';
+
 import type { SourceFile } from './write.ts';
 
 type Prettier = typeof import('prettier');
@@ -27,10 +29,23 @@ export async function formatFiles(
 			});
 			return {
 				name,
-				text: await prettier.format(text, { ...config, filepath }),
+				text: await formatFully(prettier, text, { ...config, filepath }),
 			};
 		}),
 	);
+}
+
+/** Some configs need a second pass before `prettier --check` is satisfied. */
+async function formatFully(
+	prettier: Prettier,
+	text: string,
+	options: Options,
+	passes = 5,
+): Promise<string> {
+	const formatted = await prettier.format(text, options);
+	return formatted === text || passes === 1 ?
+			formatted
+		:	formatFully(prettier, formatted, options, passes - 1);
 }
 
 async function loadPrettier(folder: string): Promise<Prettier> {

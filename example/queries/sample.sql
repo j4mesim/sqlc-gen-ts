@@ -36,3 +36,13 @@ select @moment::timestamptz as moment;
 
 -- name: SelectBlobs :one
 select @blobs::bytea[] as blobs;
+
+-- name: SelectNextNumber :one
+-- sqlc says this is an integer, and it is a bigint.
+select numbers[1] + 1 as next
+from archive.sample;
+
+-- name: SelectNoBoolean :one
+-- sqlc says this is a boolean, and it is a text.
+select nullif(name, '') as name
+from author;

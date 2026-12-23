@@ -214,3 +214,37 @@ export async function selectBlobs(
 		),
 	);
 }
+
+const selectNextNumberSQL = `-- name: SelectNextNumber :one
+select numbers[1] + 1 as next
+from archive.sample`;
+
+/** sqlc says this is an integer, and it is a bigint. */
+export async function selectNextNumber(
+	client: sqlc.Client,
+): Promise<number | undefined> {
+	const rows = await sqlc.query(client, selectNextNumberSQL, []);
+	return sqlc.atMostOne(
+		'SelectNextNumber',
+		rows.map((row) =>
+			sqlc.read(row, 0, 'SelectNextNumber.next', sqlc.asNumber),
+		),
+	);
+}
+
+const selectNoBooleanSQL = `-- name: SelectNoBoolean :one
+select nullif(name, '') as name
+from author`;
+
+/** sqlc says this is a boolean, and it is a text. */
+export async function selectNoBoolean(
+	client: sqlc.Client,
+): Promise<boolean | undefined> {
+	const rows = await sqlc.query(client, selectNoBooleanSQL, []);
+	return sqlc.atMostOne(
+		'SelectNoBoolean',
+		rows.map((row) =>
+			sqlc.read(row, 0, 'SelectNoBoolean.name', sqlc.asBoolean),
+		),
+	);
+}

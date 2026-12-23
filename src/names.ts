@@ -40,7 +40,10 @@ export function numberRepeats(names: string[]): string[] {
 	const used = new Set<string>();
 	return names.map((name) => {
 		let unique = name;
-		for (let n = 2; used.has(unique); n++) unique = `${name}${n}`;
+		// A name that is there anyway stays with its own column.
+		const isTaken = () =>
+			used.has(unique) || (unique !== name && names.includes(unique));
+		for (let n = 2; isTaken(); n++) unique = `${name}${n}`;
 		used.add(unique);
 		return unique;
 	});
