@@ -2,8 +2,12 @@
 
 import type { QueryArrayConfig } from 'pg';
 
-/** A row as PostgreSQL wrote it: one text per column. */
-export type Row = readonly (string | null)[];
+import { DecodeError } from './shared.ts';
+
+/** A value as PostgreSQL wrote it. */
+export type Value = string;
+
+export type Row = readonly (Value | null)[];
 
 /** A `Pool`, a `Client`, or a `PoolClient` that is inside a transaction. */
 export type Client = {
@@ -11,11 +15,6 @@ export type Client = {
 		config: QueryArrayConfig,
 	): Promise<{ rows: Row[]; rowCount: number | null }>;
 };
-
-/** The database answered with something the generated types don't allow. */
-export class DecodeError extends Error {
-	override name = 'DecodeError';
-}
 
 // Every value arrives as text and is decoded by its column's type. pg's own
 // parsers are global and can be replaced, which would make the types untrue.
@@ -37,39 +36,6 @@ export async function execute(
 ): Promise<number> {
 	const result = await client.query({ text, values, types, rowMode: 'array' });
 	return result.rowCount ?? 0;
-}
-
-export function atMostOne<T>(name: string, rows: T[]): T | undefined {
-	if (rows.length > 1) {
-		throw new DecodeError(
-			`${name} is :one but found ${String(rows.length)} rows`,
-		);
-	}
-	return rows[0];
-}
-
-/** Decodes a column that is never null. */
-export function read<T>(
-	row: Row,
-	index: number,
-	column: string,
-	decode: (text: string) => T,
-): T {
-	const text = row[index];
-	if (text === null || text === undefined) {
-		throw new DecodeError(`${column} is null, but sqlc says it never is`);
-	}
-	return decode(text);
-}
-
-/** Decodes a column that can be null. */
-export function readNullable<T>(
-	row: Row,
-	index: number,
-	decode: (text: string) => T,
-): T | null {
-	const text = row[index];
-	return text === null || text === undefined ? null : decode(text);
 }
 
 export const asText = (text: string): string => text;
@@ -140,16 +106,6 @@ export function asDate(text: string): Date {
 	return new Date(time);
 }
 
-export const asEnum =
-	<T extends string>(name: string, values: readonly T[]) =>
-	(text: string): T => {
-		const value = values.find((known) => known === text);
-		if (value === undefined) {
-			throw new DecodeError(`"${text}" is not in enum ${name}`);
-		}
-		return value;
-	};
-
 /** Reads `{a,"b c",NULL}`. */
 export const asArray =
 	<T>(decode: (text: string) => T) =>
@@ -194,11 +150,6 @@ export const asArray =
 		finish();
 		return items;
 	};
-
-export const encodeNullable = <T>(
-	value: T | null,
-	encode: (value: T) => unknown,
-): unknown => (value === null ? null : encode(value));
 
 // pg would send an array as a PostgreSQL array, and a string as it is.
 export const encodeJSON = (value: unknown): unknown => JSON.stringify(value);

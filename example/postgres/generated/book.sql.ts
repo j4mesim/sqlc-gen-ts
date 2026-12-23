@@ -143,8 +143,8 @@ export async function selectAuthorsBooks(
 		author: sqlc.read(row, 0, 'SelectAuthorsBooks.author', decodeAuthorID),
 		author2: sqlc.readNullable(row, 1, sqlc.asText),
 		title: sqlc.readNullable(row, 2, sqlc.asText),
-		meta: sqlc.readNullable(row, 3, (text: string) =>
-			parseMeta(sqlc.asJSON(text)),
+		meta: sqlc.readNullable(row, 3, (value: sqlc.Value) =>
+			parseMeta(sqlc.asJSON(value)),
 		),
 		tags: sqlc.readNullable(row, 4, sqlc.asArray(sqlc.asText)),
 	}));

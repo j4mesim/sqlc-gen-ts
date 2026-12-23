@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# build-and-test.sh builds the plugin, checks that example/generated is what it writes, and runs every generated query
-# against PostgreSQL.
+# build-and-test.sh builds the plugin, checks that the generated folders in example/ are what it writes, and runs every
+# generated query against its database.
 #
 #   bash scripts/build-and-test.sh                  the checks
 #   bash scripts/build-and-test.sh mutants [TEXT]   the same tests against each deliberate bug in scripts/mutants.txt,
 #                                                    or only those described with TEXT
 #
-# PostgreSQL is a throwaway container. DATABASE_URL names one to use instead; its public and
+# SQLite runs in memory, and PostgreSQL is a throwaway container. DATABASE_URL names one to use instead; its public and
 # archive schemas are DROPPED.
 set -euo pipefail
 
@@ -24,14 +24,14 @@ start_postgres() {
 	if [[ -n ${DATABASE_URL:-} ]]; then
 		{
 			echo "drop schema if exists public, archive cascade; create schema public;"
-			cat "$root/example/schema.sql"
+			cat "$root/example/postgres/schema.sql"
 		} | psql "$DATABASE_URL" -q -v ON_ERROR_STOP=1
 		return
 	fi
 	container=$(docker run -d --rm -e POSTGRES_PASSWORD=postgres -p 127.0.0.1::5432 postgres:18-alpine)
 	# The image starts a first server on its socket only, to initialise. Asking over TCP waits for the second.
 	until docker exec "$container" pg_isready -q -h 127.0.0.1; do sleep 0.2; done
-	docker exec -i "$container" psql -q -v ON_ERROR_STOP=1 -U postgres <"$root/example/schema.sql"
+	docker exec -i "$container" psql -q -v ON_ERROR_STOP=1 -U postgres <"$root/example/postgres/schema.sql"
 	DATABASE_URL="postgres://postgres:postgres@$(docker port "$container" 5432/tcp)/postgres"
 	export DATABASE_URL
 }

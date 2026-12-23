@@ -1,21 +1,21 @@
 # One deliberate bug a line: file, text, replacement, what is then wrong. Separated by tabs. ∅ stands for no text.
-runtime/sqlc.ts	text, values, types, rowMode	text, values, rowMode	pg's replaceable parsers decode the values
-runtime/sqlc.ts	rows.length > 1	rows.length > 2	:one accepts two rows
-runtime/sqlc.ts	return result.rowCount ?? 0	return result.rows.length	:execrows counts returned rows
-runtime/sqlc.ts	if (text === null || text === undefined) {	if (text === null) return null as T;if (text === undefined) {	a null passes for a value that never is
-runtime/sqlc.ts	text === null || text === undefined ? null : decode(text)	text ? decode(text) : null	an empty text becomes null
-runtime/sqlc.ts	return text === 't';	return text === 't' || true;	false is read as true
-runtime/sqlc.ts	text.slice(2), 'hex'	text.slice(2), 'utf8'	bytea is read as text
-runtime/sqlc.ts	.slice(0, 3)),	.slice(0, 2)),	milliseconds lose a digit
-runtime/sqlc.ts	.padEnd(3, '0')	∅	a fraction of .4 is 4 milliseconds
-runtime/sqlc.ts	parts[8] === '-' ? -offset : offset	offset	offsets west of Greenwich are added
-runtime/sqlc.ts	+ number(11)	+ 0	old offsets lose their seconds
-runtime/sqlc.ts	number(9) * 60 + number(10)	number(9) * 60	offsets lose their minutes
-runtime/sqlc.ts	1 - number(1)	-number(1)	years BC are one off
-runtime/sqlc.ts	Number.isNaN(time)	time === 0.5	a time past the last Date is an invalid Date
-runtime/sqlc.ts	if (value === undefined) {	if (value === undefined) return text as T;if (value === undefined) {	an unknown enum value passes
-runtime/sqlc.ts	text.indexOf('{') + 1	1	array bounds are read as items
-runtime/sqlc.ts	=> JSON.stringify(value)	=> value	JSON parameters are sent as pg would
+runtime/postgres.ts	text, values, types, rowMode	text, values, rowMode	pg's replaceable parsers decode the values
+runtime/shared.ts	rows.length > 1	rows.length > 2	:one accepts two rows
+runtime/postgres.ts	return result.rowCount ?? 0	return result.rows.length	:execrows counts returned rows
+runtime/shared.ts	if (value === null || value === undefined) {	if (value === null) return null as T;if (value === undefined) {	a null passes for a value that never is
+runtime/shared.ts	value === null || value === undefined ? null : decode(value)	value ? decode(value) : null	an empty text becomes null
+runtime/postgres.ts	return text === 't';	return text === 't' || true;	false is read as true
+runtime/postgres.ts	text.slice(2), 'hex'	text.slice(2), 'utf8'	bytea is read as text
+runtime/postgres.ts	.slice(0, 3)),	.slice(0, 2)),	milliseconds lose a digit
+runtime/postgres.ts	.padEnd(3, '0')	∅	a fraction of .4 is 4 milliseconds
+runtime/postgres.ts	parts[8] === '-' ? -offset : offset	offset	offsets west of Greenwich are added
+runtime/postgres.ts	+ number(11)	+ 0	old offsets lose their seconds
+runtime/postgres.ts	number(9) * 60 + number(10)	number(9) * 60	offsets lose their minutes
+runtime/postgres.ts	1 - number(1)	-number(1)	years BC are one off
+runtime/postgres.ts	Number.isNaN(time)	time === 0.5	a time past the last Date is an invalid Date
+runtime/enums.ts	if (value === undefined) {	if (value === undefined) return text as T;if (value === undefined) {	an unknown enum value passes
+runtime/postgres.ts	text.indexOf('{') + 1	1	array bounds are read as items
+runtime/postgres.ts	=> JSON.stringify(value)	=> value	JSON parameters are sent as pg would
 src/names.ts	(?!\p{Ll})	∅	an acronym takes the next word's first letter
 src/names.ts	found.map((w) => w.toLowerCase())	found	names in capitals stay in capitals
 src/names.ts	isTaken(); n++	n < 0 && isTaken(); n++	two columns of one name share a property
@@ -24,14 +24,14 @@ src/names.ts	'delete do else	'do else	a query named Delete is declared as delete
 src/options.ts	if (known.includes(key)) return;	if (key !== '') return;	unknown options pass
 src/options.ts	name === undefined || isIdentifier(name)	name === undefined || isIdentifier(name) || true	a type that can't be imported passes
 src/options.ts	if (dbType !== undefined && column === undefined) {	if (dbType !== undefined) {	an override of both a type and a column passes
-src/postgres.ts	'any', 'anyelement'	'anyelement'	a type sqlc couldn't tell passes
+src/plan.ts	'any', 'anyelement'	'anyelement'	a type sqlc couldn't tell passes
 src/postgres.ts	name.replace(/^pg_catalog\./, '')	name	parameters keep pg_catalog in their type
 src/postgres.ts	case 'oid':	case 'numeric':	a numeric is rounded
 src/postgres.ts	'sqlc.asJSON', 'sqlc.encodeJSON'	'sqlc.asJSON'	JSON parameters aren't encoded
-src/plan.ts	engine !== 'postgresql'	engine === ''	another engine passes
+src/engine.ts	default:	case 'oracle': return postgres; default:	another engine passes
 src/plan.ts	taken.has(name) ? `globalThis.${name}` : name	taken.has(`${name} `) ? '' : name	a table named date takes the Date type
-src/plan.ts	.sort((a, b) => a.number - b.number)	∅	parameters are sent in sqlc's order
-src/plan.ts	if (slice) {	if (slice?.name === '') {	sqlc.slice passes
+src/postgres.ts	.sort((a, b) => a.number - b.number)	∅	parameters are sent in sqlc's order
+src/postgres.ts	hasSlices: false	hasSlices: true	sqlc.slice passes
 src/plan.ts	query.columns.length === 0	query.columns.length < 0	:many without columns passes
 src/plan.ts	column.notNull === own.notNull	true	an outer-joined table is never null
 src/plan.ts	column.name === own?.name &&	own !== undefined &&	a table's columns in another order are that table
@@ -58,24 +58,24 @@ src/format.ts	project.resolve('prettier')	project.resolve('./nope')	the project'
 src/format.ts	{ ...config, filepath }	{ ...(config && {}), filepath }	the project's config isn't used
 src/plan.ts	options.omitUnusedModels && !isUsed(rel, columns)	isUsed(rel, []) && rel.name === ''	unused tables are written
 src/plan.ts	!options.omitUnusedModels || used.has(type)	true || used.has(type)	unused enums are written
-src/plan.ts	embedTable && sameTable({ defaultSchema }, embedTable, rel)	embedTable && embedTable === rel	an embedded table counts as unused
+src/plan.ts	sameTable({ engine, defaultSchema }, embedTable, rel)	embedTable === rel	an embedded table counts as unused
 src/write.ts	climbs(b) - climbs(a) || compare(a, b)	climbs(a) - climbs(b) || compare(a, b)	imports are out of order
 src/plan.ts	(column.originalName || column.name) === own.name &&	∅	a table's columns under each other's names are that table
-src/plan.ts	sameType(column, own) &&	(sameType(column, own) || true) &&	a CTE named like a table is that table
+src/plan.ts	sameType(context, column, own) &&	(sameType(context, column, own) || true) &&	a CTE named like a table is that table
 src/plan.ts	isArray || arrayDims > 0,	(isArray || arrayDims > 0) && false,	a list of a table's column is that column
 src/plan.ts	whole && query.columns.length > 1	whole	a table's only column comes in an object
-runtime/sqlc.ts	Number.isNaN(number) && text !== 'NaN'	Number.isNaN(number) && text === ''	text is read as the number NaN
-runtime/sqlc.ts	text === '' || (	(	an empty text is read as the number 0
-runtime/sqlc.ts	text !== 't' && text !== 'f'	text === ''	any text is read as a boolean
-runtime/sqlc.ts	bytes.length * 2 !== text.length - 2	bytes.length < 0	bytea is cut where it isn't hex
-runtime/sqlc.ts	item += piece.slice(1);	item += piece;	escapes stay in array items
-runtime/sqlc.ts	item === 'NULL' && !wasQuoted	item === '' && !wasQuoted	a null in an array is the text NULL
-runtime/sqlc.ts	item === 'NULL' && !wasQuoted	item === 'NULL' && (!wasQuoted || true)	the text NULL in an array is a null
-runtime/sqlc.ts	} else if (piece === '{') {	} else if (piece === '{{') {	arrays of arrays are read as text
-runtime/sqlc.ts	year > 0 ? '' : ' BC'	''	years BC are sent as years AD
-runtime/sqlc.ts	year > 0 ? year : 1 - year	year	a year BC is sent with a sign
-runtime/sqlc.ts	.padStart(4, '0')	∅	year 1 is sent as one digit
-src/plan.ts	['box', 'geometry', 'geography']	['box']	arrays of geometry pass
+runtime/postgres.ts	Number.isNaN(number) && text !== 'NaN'	Number.isNaN(number) && text === ''	text is read as the number NaN
+runtime/postgres.ts	text === '' || (	(	an empty text is read as the number 0
+runtime/postgres.ts	text !== 't' && text !== 'f'	text === ''	any text is read as a boolean
+runtime/postgres.ts	bytes.length * 2 !== text.length - 2	bytes.length < 0	bytea is cut where it isn't hex
+runtime/postgres.ts	item += piece.slice(1);	item += piece;	escapes stay in array items
+runtime/postgres.ts	item === 'NULL' && !wasQuoted	item === '' && !wasQuoted	a null in an array is the text NULL
+runtime/postgres.ts	item === 'NULL' && !wasQuoted	item === 'NULL' && (!wasQuoted || true)	the text NULL in an array is a null
+runtime/postgres.ts	} else if (piece === '{') {	} else if (piece === '{{') {	arrays of arrays are read as text
+runtime/postgres.ts	year > 0 ? '' : ' BC'	''	years BC are sent as years AD
+runtime/postgres.ts	year > 0 ? year : 1 - year	year	a year BC is sent with a sign
+runtime/postgres.ts	.padStart(4, '0')	∅	year 1 is sent as one digit
+src/postgres.ts	['box', 'geometry', 'geography']	['box']	arrays of geometry pass
 src/plan.ts	|| builtIns.includes(name) ?	|| builtIns.includes(`${name} `) ?	number is imported
 src/plan.ts	`${name} ${from}`	`${name} ${from.slice(0, 0)}`	one name from two files passes
 src/plan.ts	from !== models && (	from === models && (	a type named like a table passes
@@ -83,8 +83,22 @@ src/options.ts	!generatedLocals.includes(name)	generatedLocals.length === 0	a de
 src/generate.ts	plain.length === 0 ||	plain.length >= 0 ||	sqlc can run away from its config
 src/names.ts	(unique !== name && names.includes(unique))	(unique !== name && names.length === 0)	a repeated column takes another column's name
 src/plan.ts	|| used.has(decode)	|| used.has(`${decode} `)	an enum that only an override decodes is left out
-src/plan.ts	override?.raw ? rawText	override?.raw && column.name === '' ? rawText	raw does nothing
+src/plan.ts	override?.raw ?	override?.raw && column.name === '' ?	raw does nothing
 src/plan.ts	[`${schema}.${name}`]	[name, `${schema}.${name}`]	an override reaches types of the same name in other schemas
 src/plan.ts	known.includes(target.column)) return;	known.length >= 0) return;	a misspelled column in an override passes
 src/format.ts	formatted === text || passes === 1	formatted === text || passes > 0	Prettier runs once
-runtime/sqlc.ts	!Number.isSafeInteger(number)	number === 0.5	an integer too large for a number is rounded
+runtime/postgres.ts	!Number.isSafeInteger(number)	number === 0.5	an integer too large for a number is rounded
+runtime/lists.ts	select null where false	null	nothing is outside an empty list
+runtime/sqlite.ts	.safeIntegers(true)	∅	SQLite's integers are rounded
+runtime/sqlite.ts	typeof value !== 'bigint' || !Number.isSafeInteger(number)	number === 0.5	any value is an integer
+runtime/sqlite.ts	value !== 0n && value !== 1n	value === ''	any integer is a boolean
+runtime/sqlite.ts	typeof value === 'string' ? JSON.parse(value) : Number(value)	JSON.parse(String(value).replace(/^\d+$/, '"$&"'))	JSON that is a number is a text on SQLite
+runtime/sqlite.ts	typeof value === 'string' && !/^-?\d+$/.test(value)	value === '-'	an empty text is sent as 0
+src/sqlite.ts	'[^']*'|	∅	a ? in a string is a parameter
+src/sqlite.ts	--[^\n]*|	∅	a ? in a comment is a parameter
+src/sqlite.ts	number === undefined && isMixed	number === undefined && isMixed && bare > 9	nameless parameters beside a list pass
+src/sqlite.ts	param.number === (number ?? bare)	param.number === bare || params.length > 0	a parameter's number is ignored
+src/place.ts	if (!params.includes(column)) params.push(column);	params.push(column);	a parameter in two places is passed twice
+src/plan.ts	!column.notNull && !column.isSqlcSlice	!column.notNull	a list can be null
+src/plan.ts	if (isOverridden) return	if (isOverridden || label !== '') return	a made-up type passes without an override
+src/place.ts	if (lost !== undefined) {	if (lost === '') {	a parameter that sqlc left in the SQL is sent

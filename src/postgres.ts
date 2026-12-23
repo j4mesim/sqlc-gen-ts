@@ -1,20 +1,12 @@
-/** How a PostgreSQL type is written in TypeScript, and how it is converted. */
-export type Scalar = {
-	type: string;
-	/** An expression for a function from PostgreSQL's text to `type`. */
-	decode: string;
-	/** An expression for a function from `type` to what pg sends, if needed. */
-	encode: string | undefined;
-};
+import type { Engine, EngineScalar } from './engine.ts';
 
-const scalar = (type: string, decode: string, encode?: string): Scalar => ({
-	type,
-	decode,
-	encode,
-});
+const scalar = (
+	type: string,
+	decode: string,
+	encode?: string,
+): EngineScalar => ({ type, decode, encode });
 
-/** One name for each type: sqlc reports what the schema or query wrote. */
-export function normalizeType(name: string): string {
+function normalizeType(name: string): string {
 	const bare = name.replace(/^pg_catalog\./, '');
 	return aliases[bare] ?? bare;
 }
@@ -47,7 +39,7 @@ const aliases: Record<string, string> = {
  * doesn't fit in a `number`, or a date that isn't an instant and so would
  * change with the time zone as a `Date`.
  */
-export function postgresScalar(name: string): Scalar {
+function postgresScalar(name: string): EngineScalar {
 	switch (normalizeType(name)) {
 		case 'bool':
 			return scalar('boolean', 'sqlc.asBoolean');
@@ -69,8 +61,22 @@ export function postgresScalar(name: string): Scalar {
 	}
 }
 
-/** Whether sqlc gave up on finding the type. */
-export const isUntyped = (name: string): boolean =>
-	['', 'any', 'anyelement', 'anyarray', 'unknown', 'record'].includes(
-		normalizeType(name),
-	);
+export const postgres: Engine = {
+	runtime: ['postgres.ts', 'enums.ts', 'shared.ts'],
+	isSync: false,
+	isText: true,
+	defaultSchema: 'public',
+	castHint: '::text',
+	hasSlices: false,
+	normalizeType,
+	scalar: ({ type }) => postgresScalar(type?.name ?? ''),
+	// They aren't split by commas.
+	refusedArrays: ['box', 'geometry', 'geography'],
+	// Its parameters have numbers, which pg takes.
+	place: ({ text, params }) => {
+		const columns = [...params]
+			.sort((a, b) => a.number - b.number)
+			.flatMap(({ column }) => column ?? []);
+		return { text, params: columns, order: [...columns.keys()] };
+	},
+};

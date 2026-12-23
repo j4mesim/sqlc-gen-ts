@@ -46,7 +46,7 @@ function writeEnum(plan: Enum): string {
 	return blocks([
 		`export const ${plan.constant} = [${values}] as const;`,
 		`${doc(plan.comment)}export type ${plan.type} = (typeof ${plan.constant})[number];`,
-		`export const ${plan.decode}: (text: string) => ${plan.type} =
+		`export const ${plan.decode}: (value: sqlc.Value) => ${plan.type} =
 			sqlc.asEnum(${quote(plan.name)}, ${plan.constant});`,
 	]);
 }
@@ -75,13 +75,15 @@ function writeQuery(plan: Plan, query: QueryPlan): string {
 	const args = params.length > 0 ? `, params: ${query.paramsType}` : '';
 	const local = localName(query);
 	const exported = local === query.functionName;
-	const values = params.map(encode).join(', ');
+	const values = query.values.map(encode).join(', ');
+	const { isSync } = plan.engine;
+	const wait = isSync ? '' : 'await ';
 	const call = (name: string) =>
-		`await sqlc.${name}(client, ${query.constant}, [${values}])`;
+		`${wait}sqlc.${name}(client, ${query.constant}, [${values}])`;
 	const write = (type: string, body: string) =>
-		`${doc(query.comment)}${exported ? 'export ' : ''}async function ${local}(
+		`${doc(query.comment)}${exported ? 'export ' : ''}${isSync ? '' : 'async '}function ${local}(
 			client: sqlc.Client${args}
-		): ${plan.global('Promise')}<${type}> { ${body} }`;
+		): ${isSync ? type : `${plan.global('Promise')}<${type}>`} { ${body} }`;
 
 	const declaration = () => {
 		switch (command.kind) {
@@ -168,7 +170,7 @@ function decodeField(field: Field, index: number): string {
 function decoder({ decode, assert, type }: Scalar): string {
 	const [only] = decode;
 	if (decode.length === 1 && only !== undefined && !assert) return only;
-	return `(text: string) => ${apply(decode, 'text')}${assert ? ` as ${type}` : ''}`;
+	return `(value: sqlc.Value) => ${apply(decode, 'value')}${assert ? ` as ${type}` : ''}`;
 }
 
 function encode({ property, nullable, array, scalar }: Field): string {
