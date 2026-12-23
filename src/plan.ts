@@ -264,7 +264,9 @@ function planCommand(context: Context, tables: Table[], query: Query): Command {
 
 function planResult(context: Context, tables: Table[], query: Query): Result {
 	const whole = tables.find((table) => isWholeTable(context, table, query));
-	if (whole) return { kind: 'model', model: whole.model };
+	if (whole && query.columns.length > 1) {
+		return { kind: 'model', model: whole.model };
+	}
 
 	const embeds = query.columns.map(({ embedTable }) => {
 		if (!embedTable) return undefined;
@@ -306,11 +308,24 @@ function isWholeTable(
 				column.table !== undefined &&
 				sameTable(context, column.table, table.rel) &&
 				column.name === own?.name &&
+				// An alias, or a CTE named like the table, can change what it holds.
+				(column.originalName || column.name) === own.name &&
+				sameType(column, own) &&
 				// An outer join can make a column null that never is in its table.
 				column.notNull === own.notNull
 			);
 		})
 	);
+}
+
+function sameType(a: Column, b: Column): boolean {
+	const typeOf = ({ type, isArray, arrayDims }: Column) =>
+		[
+			type?.schema.replace(/^pg_catalog$/, ''),
+			normalizeType(type?.name ?? ''),
+			isArray || arrayDims > 0,
+		].join();
+	return typeOf(a) === typeOf(b);
 }
 
 function sameTable(

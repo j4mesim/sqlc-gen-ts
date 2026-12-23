@@ -27,3 +27,8 @@ left join book on book.author = author.author;
 
 -- name: SelectOdd :one
 select '`${1}\' as "a `b`", 'x' as class, 1::integer as "1st";
+
+-- name: SelectSwapped :many
+-- Each column is named after the other.
+select title as class, class as title
+from book;

@@ -201,6 +201,14 @@ test('lists, two parameters of one name, and two columns of one name', async () 
 	assert.equal(janes?.author2, encodeAuthorID(jane.author));
 });
 
+test('columns named after each other keep their values', async () => {
+	const { author: id } = await insertAuthor('Jane');
+	await book.insertBook(pool, plainBook(encodeAuthorID(id)));
+	assert.deepEqual(await book.selectSwapped(pool), [
+		{ class: 'Emma', title: 'hardback' },
+	]);
+});
+
 test('names and SQL that TypeScript reads differently', async () => {
 	const row = { aB: '`${1}\\', class: 'x', '1st': 1 };
 	assert.deepEqual(await book.selectOdd(pool), row);

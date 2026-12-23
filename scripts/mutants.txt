@@ -66,3 +66,7 @@ src/plan.ts	options.omitUnusedModels && !isUsed(rel, columns)	isUsed(rel, []) &&
 src/plan.ts	!options.omitUnusedModels || used.has(type)	true || used.has(type)	unused enums are written
 src/plan.ts	embedTable && sameTable({ defaultSchema }, embedTable, rel)	embedTable && embedTable === rel	an embedded table counts as unused
 src/write.ts	climbs(b) - climbs(a) || compare(a, b)	compare(b, a)	imports are out of order
+src/plan.ts	(column.originalName || column.name) === own.name &&	∅	a table's columns under each other's names are that table
+src/plan.ts	sameType(column, own) &&	(sameType(column, own) || true) &&	a CTE named like a table is that table
+src/plan.ts	isArray || arrayDims > 0,	∅	a list of a table's column is that column
+src/plan.ts	whole && query.columns.length > 1	whole	a table's only column comes in an object

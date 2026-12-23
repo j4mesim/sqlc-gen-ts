@@ -250,6 +250,13 @@ test('a row is a table only when it matches exactly', async () => {
 	const other = { table: { name: 'other' } };
 	const others = [column('team', 'uuid', other), column('name', 'text', other)];
 	assert.equal(await typeOf(others), 'SelectAllRow');
+	// As in `select other as name`, and in a CTE named team.
+	const alias = column('name', 'text', { ...team, originalName: 'other' });
+	assert.equal(await typeOf([id, alias]), 'SelectAllRow');
+	const cast = column('name', 'integer', team);
+	assert.equal(await typeOf([id, cast]), 'SelectAllRow');
+	const list = column('name', 'text', { ...team, isArray: true });
+	assert.equal(await typeOf([id, list]), 'SelectAllRow');
 });
 
 test('models no query uses can be left out, whatever they hold', async () => {

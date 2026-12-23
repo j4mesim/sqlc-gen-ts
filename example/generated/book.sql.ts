@@ -168,3 +168,20 @@ export async function selectOdd(
 		})),
 	);
 }
+
+const selectSwappedSQL = `-- name: SelectSwapped :many
+select title as class, class as title
+from book`;
+
+export type SelectSwappedRow = { class: string; title: string };
+
+/** Each column is named after the other. */
+export async function selectSwapped(
+	client: sqlc.Client,
+): Promise<SelectSwappedRow[]> {
+	const rows = await sqlc.query(client, selectSwappedSQL, []);
+	return rows.map((row) => ({
+		class: sqlc.read(row, 0, 'SelectSwapped.class', sqlc.asText),
+		title: sqlc.read(row, 1, 'SelectSwapped.title', sqlc.asText),
+	}));
+}
