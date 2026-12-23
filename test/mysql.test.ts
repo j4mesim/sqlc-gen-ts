@@ -127,6 +127,10 @@ test('numbers that MySQL writes as text', async () => {
 	const sold = 9223372036854775807n;
 	await book.insertBook(pool, { ...plain, author: id, pages: 3, sold });
 	await book.insertBook(pool, { ...plain, author: id, pages: 3, sold });
+	assert.deepEqual(await book.selectUntyped(pool), {
+		pages: '6',
+		shelf: null,
+	});
 	assert.deepEqual(await book.selectTotals(pool), {
 		pages: '6',
 		average: 3,

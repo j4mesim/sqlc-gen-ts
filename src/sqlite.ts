@@ -101,7 +101,6 @@ export const sqlite: Engine = {
 	isSync: true,
 	isText: false,
 	defaultSchema: 'main',
-	castHint: 'cast(... as text)',
 	hasSlices: true,
 	hasInsertID: false,
 	normalizeType,

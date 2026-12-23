@@ -447,13 +447,16 @@ function planField(
 	}
 	const array = column.isArray || column.arrayDims > 0;
 	const isList = array || column.isSqlcSlice;
+	const scalar = planScalar(context, label, column, array);
+	// Nothing rules out a null in a value of an unknown type.
+	const isUnknown = !isList && scalar.type === 'unknown' && isUntyped(column);
 	return {
 		property,
 		label,
 		comment: column.comment,
-		nullable: !column.notNull && !column.isSqlcSlice,
+		nullable: isUnknown || (!column.notNull && !column.isSqlcSlice),
 		array: isList,
-		scalar: planScalar(context, label, column, array),
+		scalar,
 	};
 }
 
@@ -464,13 +467,7 @@ function planScalar(
 	array: boolean,
 ): Scalar {
 	const override = findOverride(context, column);
-	const name = column.type?.name ?? '';
-	if (!override && isUntyped(name)) {
-		throw new Refusal(
-			`sqlc can't tell the type of ${label}; ` +
-				`add a cast such as ${context.engine.castHint}`,
-		);
-	}
+	if (!override && isUntyped(column)) return unknownValue(context.engine);
 	const type = context.engine.typeOf(column);
 	if (array && context.engine.refusedArrays.includes(type)) {
 		throw new Refusal(`${label}: arrays of ${type} are not supported`);
@@ -478,7 +475,7 @@ function planScalar(
 	const base =
 		override?.raw ?
 			rawValue(context.engine)
-		:	planBase(context, label, column, override !== undefined);
+		:	planBase(context, column, override !== undefined);
 	if (!override) return base;
 	// Where every value is text, a text needs no step.
 	const decoded = base.decode.filter(
@@ -504,9 +501,9 @@ function planScalar(
 }
 
 /** Whether sqlc gave up on finding the type. */
-const isUntyped = (name: string): boolean =>
+const isUntyped = ({ type }: Column): boolean =>
 	['', 'any', 'anyelement', 'anyarray', 'unknown', 'record'].includes(
-		name.replace(/^pg_catalog\./, ''),
+		(type?.name ?? '').replace(/^pg_catalog\./, ''),
 	);
 
 /** What the driver gives, for an override to turn into its type. */
@@ -516,6 +513,12 @@ const rawValue = ({ isText }: Engine): Scalar => ({
 	assert: false,
 	encode: [],
 	imports: [],
+});
+
+/** What the driver gives, for the caller to check. */
+const unknownValue = (engine: Engine): Scalar => ({
+	...rawValue(engine),
+	type: 'unknown',
 });
 
 /** Never imported, so that a `from` can hold only the functions. */
@@ -540,7 +543,6 @@ const builtIns = [
 
 function planBase(
 	context: Context,
-	label: string,
 	column: Column,
 	isOverridden: boolean,
 ): Scalar {
@@ -561,10 +563,7 @@ function planBase(
 	}
 	const scalar = engine.scalar(known ? 'text' : engine.typeOf(column));
 	if (!scalar) {
-		if (isOverridden) return rawValue(engine);
-		throw new Refusal(
-			`${label}: no TypeScript type for ${column.type?.name}; add an override`,
-		);
+		return isOverridden ? rawValue(engine) : unknownValue(engine);
 	}
 	return {
 		type:

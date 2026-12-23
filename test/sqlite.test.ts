@@ -7,6 +7,7 @@ import Database from 'better-sqlite3';
 import * as author from '../example/sqlite/generated/author.sql.ts';
 import * as book from '../example/sqlite/generated/book.sql.ts';
 import * as event from '../example/sqlite/generated/event.sql.ts';
+import * as place from '../example/sqlite/generated/place.sql.ts';
 import * as sqlc from '../example/sqlite/generated/sqlc.ts';
 
 const schema = readFileSync(
@@ -157,6 +158,13 @@ test('an override reads a type only the app knows', () => {
 	const at = new Date('2026-12-23T01:02:03Z');
 	const expected = { event: 1, at, note: null };
 	assert.deepEqual(event.insertEvent(db, { event: 1, at }), expected);
+});
+
+test('a type sqlc does not know is unknown, as the driver gives it', () => {
+	const paris = { place: 1, at: '48.9,2.4' };
+	assert.deepEqual(place.insertPlace(db, paris), paris);
+	const numbered = place.insertPlace(db, { place: 2, at: 5n });
+	assert.deepEqual(numbered, { place: 2, at: 5n });
 });
 
 test('null where sqlc says there is none throws', () => {

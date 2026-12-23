@@ -60,3 +60,10 @@ export const toEvent = (row: sqlc.Row): Event => ({
 	at: sqlc.read(row, 1, 'event.at', decodeTime),
 	note: sqlc.readNullable(row, 2, sqlc.asText),
 });
+
+export type Place = { place: number; at: unknown };
+
+export const toPlace = (row: sqlc.Row): Place => ({
+	place: sqlc.read(row, 0, 'place.place', sqlc.asInteger),
+	at: sqlc.read(row, 1, 'place.at', (value: sqlc.Value) => value),
+});

@@ -30,3 +30,9 @@ create table event (
 	at unixtime not null,
 	note text
 );
+
+-- A type that no option names.
+create table place (
+	place integer primary key,
+	at geopoint not null
+);

@@ -104,7 +104,7 @@ function writeQuery(plan: Plan, query: QueryPlan): string {
 				);
 			case 'one':
 				return write(
-					`${resultType(command.result)} | undefined`,
+					orAbsent(resultType(command.result), 'undefined'),
 					`const rows = ${call('query')};
 					return sqlc.atMostOne(${quote(query.name)}, rows.map(${resultDecoder(command.result)}));`,
 				);
@@ -208,9 +208,12 @@ const partMember = (part: Part): string =>
 
 function fieldType({ scalar, array, nullable }: Field): string {
 	const type = array ? arrayOf(scalar.type) : scalar.type;
-	// `unknown | null` is `unknown`, which linters object to.
-	return nullable && type !== 'unknown' ? `${type} | null` : type;
+	return nullable ? orAbsent(type, 'null') : type;
 }
+
+/** `unknown | null` is `unknown`, which linters object to. */
+const orAbsent = (type: string, absent: 'null' | 'undefined'): string =>
+	type === 'unknown' ? type : `${type} | ${absent}`;
 
 const arrayOf = (type: string): string =>
 	/^[\p{L}\p{N}_$.]+$/u.test(type) ? `${type}[]` : `(${type})[]`;
