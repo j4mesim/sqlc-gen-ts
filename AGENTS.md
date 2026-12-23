@@ -6,5 +6,5 @@
 - `example/generated/` is output. Change `src/`, `npm run build`, then `sqlc generate` in `example/`.
 - A new feature gets a query in `example/` and a test that runs it. Why: text that looks right can still fail to compile, or come back wrong.
 - A new check gets a line in `scripts/mutants.txt` that removes it. Why: a check no test notices can be lost silently.
-- `src/proto/codegen_pb.ts` is `npm run proto`'s output for `codegen.proto`, copied from sqlc 1.31.1.
+- `src/proto/codegen_pb.ts` is `npm run proto`'s output for `codegen.proto`, copied from sqlc 1.31.1. CI regenerates it and the examples, and fails on any difference.
 - Verify with `bash scripts/build-and-test.sh`, and with `mutants` when `src/` or `runtime/` changed.
