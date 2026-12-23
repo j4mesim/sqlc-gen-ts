@@ -1,4 +1,4 @@
-# sqlc-gen-typescript
+# sqlc-gen-ts
 
 - `src/plan.ts` turns sqlc's request into a `Plan`, with every refusal. `src/write.ts` turns the plan into TypeScript, with none. `src/format.ts` runs the project's Prettier over it.
 - All that differs between databases is an `Engine` (`src/engine.ts`): `src/postgres.ts`, `src/mysql.ts` and `src/sqlite.ts`. Why: `plan.ts` and `write.ts` then need no `if` for a database.
