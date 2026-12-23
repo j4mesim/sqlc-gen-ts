@@ -43,7 +43,7 @@ src/plan.ts	encode === undefined ? base.encode : [encode, ...base.encode]	base.e
 src/plan.ts	[...decoded, decode]	decoded	an override's decode isn't called
 src/plan.ts	(item.name === type?.name && item.schema === schema)	(item.name === '' && item.schema === schema)	enums are plain strings
 src/plan.ts	columnNames.includes(target.column)	columnNames.includes(`${target.column} `)	overrides of a column do nothing
-src/plan.ts	typeNames.includes(normalizeType(target.dbType))	typeNames.includes(target.dbType)	an override of bigint misses int8
+src/plan.ts	typeNames.includes(normalizeType(target.dbType))	typeNames.includes(target.dbType || normalizeType(''))	an override of bigint misses int8
 src/plan.ts	if (seen.has(name)) {	if (seen.has(`${name} `)) {	two things of one name pass
 src/write.ts	position += part.model.fields.length;	position += 1;	columns after an embed are read from the wrong place
 src/write.ts	/[\\`]|\$(?=\{)/g	/[\\`]/g	SQL with ${ is a JavaScript expression
