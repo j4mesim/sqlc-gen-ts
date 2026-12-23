@@ -2,7 +2,7 @@ version: '2'
 plugins:
   - name: ts
     process:
-      cmd: ../bin/sqlc-gen-typescript
+      cmd: ../bin/sqlc-gen-ts
     env: [PATH]
 sql:
   - engine: postgresql
