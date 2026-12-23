@@ -139,7 +139,7 @@ export function expandLists(
 		Array.isArray(value) ? [value.length] : [],
 	);
 	const marks = (length: number) =>
-		// `in ()` isn't SQL everywhere. Nothing is in this, and all is not in it.
+		// `in ()` isn't SQL in MySQL. Nothing is in this, and all is not in it.
 		length === 0 ?
 			'select null where false'
 		:	new Array(length).fill('?').join(', ');

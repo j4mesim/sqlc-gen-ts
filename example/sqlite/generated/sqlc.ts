@@ -9,7 +9,6 @@ export type Row = readonly (Value | null)[];
 export type Client = { prepare(text: string): Statement };
 
 type Statement = {
-	reader: boolean;
 	safeIntegers(on: boolean): Statement;
 	raw(on: boolean): Statement;
 	all(...values: unknown[]): unknown[];
@@ -29,11 +28,7 @@ export function execute(
 	params: unknown[],
 ): number {
 	const { text, values } = expandLists(sql, params);
-	const statement = client.prepare(text);
-	// better-sqlite3 won't `run` what returns rows.
-	return statement.reader ?
-			statement.all(...values).length
-		:	statement.run(...values).changes;
+	return client.prepare(text).run(...values).changes;
 }
 
 // SQLite stores any type of value in any column, so every value is checked.
@@ -115,7 +110,7 @@ export function expandLists(
 		Array.isArray(value) ? [value.length] : [],
 	);
 	const marks = (length: number) =>
-		// `in ()` isn't SQL everywhere. Nothing is in this, and all is not in it.
+		// `in ()` isn't SQL in MySQL. Nothing is in this, and all is not in it.
 		length === 0 ?
 			'select null where false'
 		:	new Array(length).fill('?').join(', ');

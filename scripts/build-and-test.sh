@@ -105,6 +105,12 @@ mutants)
 		fi
 		reset_copy
 	done <"$root/scripts/mutants.txt"
+	# If the runs broke a database, every bug after that looked caught.
+	if ! { build "$copy" && (cd "$copy/example" && sqlc generate) && run_tests "$copy"; } >"$copy/none.log" 2>&1; then
+		echo "the tests fail without a bug too, so the results mean nothing" >&2
+		cat "$copy/none.log" >&2
+		exit 1
+	fi
 	echo "$((total - missed)) of $total caught; logs in $copy"
 	[[ $total != 0 && $missed == 0 ]]
 	;;

@@ -88,11 +88,8 @@ src/plan.ts	[`${schema}.${name}`]	[name, `${schema}.${name}`]	an override reache
 src/plan.ts	known.includes(target.column)) return;	known.length >= 0) return;	a misspelled column in an override passes
 src/format.ts	formatted === text || passes === 1	formatted === text || passes > 0	Prettier runs once
 runtime/postgres.ts	!Number.isSafeInteger(number)	number === 0.5	an integer too large for a number is rounded
-runtime/lists.ts	length === 0 ?	length < 0 ?	an empty list isn't SQL
-runtime/lists.ts	values: values.flat()	values	a list is sent as one parameter
 runtime/lists.ts	select null where false	null	nothing is outside an empty list
 runtime/sqlite.ts	.safeIntegers(true)	∅	SQLite's integers are rounded
-runtime/sqlite.ts	statement.reader ?	statement.reader && text === '' ?	:execrows with returning throws on SQLite
 runtime/sqlite.ts	typeof value !== 'bigint' || !Number.isSafeInteger(number)	number === 0.5	any value is an integer
 runtime/sqlite.ts	value !== 0n && value !== 1n	value === ''	any integer is a boolean
 runtime/sqlite.ts	typeof value === 'string' ? JSON.parse(value) : Number(value)	JSON.parse(String(value).replace(/^\d+$/, '"$&"'))	JSON that is a number is a text on SQLite
@@ -134,3 +131,5 @@ src/mysql.ts	--(?=\s)	--	minus minus is always a comment on MySQL
 src/plan.ts	if (!context.engine.hasInsertID) {	if (query.name === '') {	:execlastid passes where there is returning
 src/plan.ts	return [...ofParams, ...ofScalar(query.command.id)];	return ofParams;	an id's override isn't imported
 src/place.ts	if (lost !== undefined) {	if (lost === '') {	a parameter that sqlc left in the SQL is sent
+runtime/lists.ts	length === 0 ?	length < 0 ?	an empty list isn't SQL
+runtime/lists.ts	values: values.flat()	values	a list is sent as one parameter

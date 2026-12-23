@@ -25,6 +25,8 @@ after(() => Promise.all([pool.end(), plainPool.end()]));
 beforeEach(async () => {
 	await plainPool.query('delete from book');
 	await plainPool.query('delete from author');
+	// One test takes an id near the last one, and MySQL counts on from it.
+	await plainPool.query('alter table author auto_increment = 1');
 });
 
 const jane = { name: 'Jane', bio: null, born: null };
@@ -203,7 +205,7 @@ test(':execrows counts, :exec gives nothing', async () => {
 		author.updateBio(pool, { author: id, bio });
 	assert.equal(await update('Wrote.'), 1);
 	assert.equal(await update('Wrote.'), 1);
-	assert.equal(await author.updateBio(pool, { author: '1', bio: null }), 0);
+	assert.equal(await author.updateBio(pool, { author: '99', bio: null }), 0);
 	assert.equal((await author.selectOnly(pool))?.bio, 'Wrote.');
 	assert.equal(await author.delete(pool), undefined);
 	assert.equal(await author.count(pool), '0');
