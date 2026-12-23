@@ -1,0 +1,574 @@
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, test } from 'node:test';
+
+import { create, type MessageInitShape } from '@bufbuild/protobuf';
+import { Linter } from 'eslint';
+import simpleImportSort from 'eslint-plugin-simple-import-sort';
+import * as prettier from 'prettier';
+import ts from 'typescript-eslint';
+
+import { generate } from '../src/generate.ts';
+import { createNamer, lowerFirst, numberRepeats } from '../src/names.ts';
+import {
+	ColumnSchema,
+	GenerateRequestSchema,
+	type QuerySchema,
+	type SchemaSchema,
+} from '../src/proto/codegen_pb.ts';
+
+const home = process.cwd();
+afterEach(() => process.chdir(home));
+
+type ColumnInit = MessageInitShape<typeof ColumnSchema>;
+type QueryInit = MessageInitShape<typeof QuerySchema>;
+
+type ColumnMore = {
+	notNull?: boolean;
+	isArray?: boolean;
+	arrayDims?: number;
+	isSqlcSlice?: boolean;
+	originalName?: string;
+	table?: { name: string };
+	embedTable?: { name: string };
+};
+
+const column = (name: string, type: string, more: ColumnMore = {}) =>
+	create(ColumnSchema, { name, type: { name: type }, notNull: true, ...more });
+
+const select = (more: QueryInit = {}): QueryInit => ({
+	name: 'SelectAll',
+	cmd: ':many',
+	text: 'select name from team',
+	filename: 'team.sql',
+	columns: [column('name', 'text')],
+	...more,
+});
+
+type Setup = {
+	queries?: QueryInit[];
+	options?: unknown;
+	engine?: string;
+	tables?: { rel: { name: string }; columns: ColumnInit[] }[];
+	enums?: { name: string; vals: string[] }[];
+	folder?: string;
+	schemas?: MessageInitShape<typeof SchemaSchema>[];
+	schema?: string[];
+	paths?: string[];
+};
+
+function run(setup: Setup) {
+	const request = create(GenerateRequestSchema, {
+		settings: {
+			engine: setup.engine ?? 'postgresql',
+			codegen: { out: setup.folder ?? 'out' },
+			schema: setup.schema ?? [],
+			queries: setup.paths ?? [],
+		},
+		catalog: {
+			defaultSchema: 'public',
+			schemas: setup.schemas ?? [
+				{
+					name: 'public',
+					tables: setup.tables ?? [],
+					enums: setup.enums ?? [],
+				},
+			],
+		},
+		queries: setup.queries ?? [select()],
+		pluginOptions: new TextEncoder().encode(
+			JSON.stringify(setup.options ?? {}),
+		),
+	});
+	return generate(request);
+}
+
+async function textOf(name: string, setup: Setup): Promise<string> {
+	const files = await run(setup);
+	const file = files.find((file) => file.name === name);
+	assert(file, `no ${name} in ${files.map(({ name }) => name).join(', ')}`);
+	return file.text;
+}
+
+const refusals: [why: string, message: RegExp, setup: Setup][] = [
+	['another engine', /only engine postgresql/, { engine: 'mysql' }],
+	['a command', /:copyfrom is not supported/, one({ cmd: ':copyfrom' })],
+	['no columns', /returns no columns/, one({ columns: [] })],
+	[
+		'an unknown type',
+		/can't tell the type of SelectAll\.x; add a cast/,
+		one({ columns: [column('x', 'any')] }),
+	],
+	[
+		'arrays of arrays',
+		/array of arrays/,
+		one({ columns: [column('x', 'text', { isArray: true, arrayDims: 2 })] }),
+	],
+	[
+		'arrays of box',
+		/arrays of box/,
+		one({ columns: [column('x', 'box', { isArray: true })] }),
+	],
+	[
+		'arrays of geometry',
+		/arrays of geometry/,
+		one({ columns: [column('x', 'geometry', { isArray: true })] }),
+	],
+	[
+		'to run away from the config',
+		/no schema\.sql or db in .*; run sqlc in the folder/,
+		{ schema: ['schema.sql', '*.sql'], paths: ['db'] },
+	],
+	[
+		'an override of a column that is not there',
+		/there is no column team\.nmae; write table\.column/,
+		override([{ type: 'X', column: 'team.nmae' }]),
+	],
+	[
+		'a raw that is no boolean',
+		/raw must be true or false/,
+		override([{ type: 'X', raw: 'yes', db_type: 'text' }]),
+	],
+	[
+		'a type named like a table',
+		/models: two things would be named Team/,
+		{
+			tables: [{ rel: { name: 'team' }, columns: [column('x', 'text')] }],
+			...override([{ type: 'Team', from: './x', db_type: 'text' }]),
+		},
+	],
+	[
+		'one name from two files',
+		/team\.sql: two things would be named ID/,
+		{
+			...one({ columns: [column('x', 'text'), column('y', 'uuid')] }),
+			...override([
+				{ type: 'ID', from: './x', db_type: 'text' },
+				{ type: 'ID', from: './y', db_type: 'uuid' },
+			]),
+		},
+	],
+	[
+		'a decode named like a variable of ours',
+		/uses the name "text" itself/,
+		override([{ type: 'X', from: './x', decode: 'text', db_type: 'text' }]),
+	],
+	[
+		'sqlc.slice',
+		/use "= any\(@ids::int4\[\]\)"/,
+		one({
+			params: [
+				{ number: 1, column: column('ids', 'int4', { isSqlcSlice: true }) },
+			],
+		}),
+	],
+	[
+		'an embed of no table',
+		/no table nope to embed/,
+		one({ columns: [column('x', '', { embedTable: { name: 'nope' } })] }),
+	],
+	[
+		'two functions of one name',
+		/team\.sql: two things would be named selectAll/,
+		{ queries: [select(), select({ name: 'selectAll' })] },
+	],
+	[
+		'two tables of one name',
+		/models: two things would be named UserTeam/,
+		{
+			tables: [
+				{ rel: { name: 'user_team' }, columns: [] },
+				{ rel: { name: 'userTeam' }, columns: [] },
+			],
+		},
+	],
+	['an unknown option', /unknown "overides"/, { options: { overides: [] } }],
+	[
+		'an unknown extension',
+		/must be none, js or ts/,
+		{ options: { import_extension: 'mjs' } },
+	],
+	[
+		'an omit_unused_models that is no boolean',
+		/must be true or false/,
+		{ options: { omit_unused_models: 'yes' } },
+	],
+	['overrides that are no list', /must be a list/, override({})],
+	['initialisms that are no words', /list of words/, initialisms([1])],
+	['an override without a type', /needs a type/, override([{ column: 'a.b' }])],
+	[
+		'an override of nothing',
+		/needs either db_type or column/,
+		override([{ type: 'X' }]),
+	],
+	[
+		'an override of two things',
+		/needs either db_type or column/,
+		override([{ type: 'X', db_type: 'text', column: 'a.b' }]),
+	],
+	[
+		'a type that cannot be imported',
+		/"X\[\]" is not a name/,
+		override([{ type: 'X[]', from: './x', db_type: 'text' }]),
+	],
+	[
+		'a decode that cannot be called',
+		/"a b" is not a name/,
+		override([{ type: 'X', decode: 'a b', db_type: 'text' }]),
+	],
+	[
+		'an override key',
+		/unknown "import"/,
+		override([{ type: 'X', import: './x', db_type: 'text' }]),
+	],
+	[
+		'an override value',
+		/type must be a text/,
+		override([{ type: 1, db_type: 'text' }]),
+	],
+];
+
+function one(query: QueryInit): Setup {
+	return { queries: [select(query)] };
+}
+
+function override(overrides: unknown): Setup {
+	return { options: { overrides } };
+}
+
+function initialisms(words: unknown[]): Setup {
+	return { options: { initialisms: words } };
+}
+
+refusals.forEach(([why, message, setup]) =>
+	test(`refuses ${why}`, () =>
+		assert.rejects(run(setup), { name: 'Refusal', message })),
+);
+
+test('imports get the extension that was asked for', async () => {
+	const importOf = async (options: object) =>
+		/from "(.*sqlc.*)"/.exec(await textOf('team.sql.ts', { options }))?.[1];
+	// Prettier's own defaults apply outside any project.
+	process.chdir(await mkdtemp(join(tmpdir(), 'none-')));
+	assert.equal(await importOf({}), './sqlc');
+	assert.equal(await importOf({ import_extension: 'js' }), './sqlc.js');
+	assert.equal(await importOf({ import_extension: 'ts' }), './sqlc.ts');
+});
+
+test('a raw override replaces our conversion', async () => {
+	const text = await textOf('team.sql.ts', {
+		...one({
+			columns: [column('x', 'timestamptz'), column('y', 'jsonb')],
+			params: [{ number: 1, column: column('x', 'timestamptz') }],
+		}),
+		...override([
+			{ db_type: 'timestamptz', type: 'string', raw: true },
+			{ db_type: 'jsonb', type: 'Big', from: './x', decode: 'big', raw: true },
+		]),
+	});
+	assert.match(text, /'?"?SelectAll\.x"?'?, sqlc\.asText\)/);
+	assert.match(text, /SelectAll\.y"?'?, big\)/);
+	assert.match(text, /\[params\.x\]/);
+	assert.doesNotMatch(text, /asDate|encodeDate|asJSON/);
+});
+
+test('an override means a type in one schema', async () => {
+	const inSchema = (name: string, schema: string) => ({
+		...column('x', name),
+		type: { name, schema },
+	});
+	const typesOf = async (db_type: string) => {
+		const text = await textOf('team.sql.ts', {
+			schemas: [
+				{ name: 'public', enums: [{ name: 'mood', vals: ['a'] }] },
+				{ name: 's2', enums: [{ name: 'mood', vals: ['b'] }] },
+			],
+			queries: [
+				{
+					...select(),
+					columns: [
+						inSchema('mood', ''),
+						inSchema('mood', 's2'),
+						inSchema('s2.mood', ''),
+					] as ReturnType<typeof column>[],
+				},
+			],
+			...override([{ db_type, type: 'X', from: './x', decode: 'toX' }]),
+		});
+		return [...text.matchAll(/\bx\d?: ([A-Z]\w*)/g)].map(([, type]) => type);
+	};
+	assert.deepEqual(await typesOf('mood'), ['X', 'S2Mood', 'S2Mood']);
+	assert.deepEqual(await typesOf('s2.mood'), ['Mood', 'X', 'X']);
+});
+
+test('an enum that only an override decodes is still written', async () => {
+	const text = await textOf('models.ts', {
+		enums: [{ name: 'mood', vals: ['a'] }],
+		...one({ columns: [column('x', 'mood')] }),
+		options: {
+			omit_unused_models: true,
+			overrides: [{ db_type: 'mood', type: 'X', from: './x', decode: 'toX' }],
+		},
+	});
+	assert.match(text, /asMood/);
+});
+
+test('built-in names are not imported', async () => {
+	const text = await textOf('team.sql.ts', {
+		...one({ columns: [column('x', 'numeric'), column('y', 'text')] }),
+		...override([
+			{ db_type: 'numeric', type: 'number', from: './x', decode: 'parse' },
+			{ db_type: 'text', type: 'Cents', from: './x', decode: 'Number' },
+		]),
+	});
+	assert.match(text, /import \{ type Cents, parse \} from/);
+	assert.match(text, /x: number;?/);
+});
+
+test('an override of a column wins over one of its type', async () => {
+	const table = { table: { name: 'team' }, originalName: 'name' };
+	const text = await textOf('team.sql.ts', {
+		...one({
+			columns: [column('name', 'text', table), column('other', 'text')],
+		}),
+		tables: [{ rel: { name: 'team' }, columns: [column('name', 'text')] }],
+		options: {
+			overrides: [
+				{ db_type: 'text', type: 'ByType', from: './x' },
+				{ column: 'public.team.name', type: 'ByColumn', from: './x' },
+			],
+		},
+	});
+	assert.match(text, /name: ByColumn\b/);
+	assert.match(text, /other: ByType\b/);
+});
+
+test('a row is a table only when it matches exactly', async () => {
+	const team = { table: { name: 'team' } };
+	const typeOf = async (columns: ReturnType<typeof column>[]) => {
+		const text = await textOf('team.sql.ts', {
+			tables: [
+				{
+					rel: { name: 'team' },
+					columns: [
+						column('team', 'uuid'),
+						column('name', 'text'),
+						column('note', 'text'),
+					],
+				},
+			],
+			queries: [select({ columns })],
+		});
+		return /Promise<(\w+)\[\]>/.exec(text)?.[1];
+	};
+	const id = column('team', 'uuid', team);
+	const name = column('name', 'text', team);
+	const note = column('note', 'text', team);
+	const own = { originalName: 'name', ...team };
+	const other = { table: { name: 'other' } };
+	assert.equal(await typeOf([id, name, note]), 'Team');
+	assert.equal(await typeOf([id]), 'string');
+	const lone = await textOf('team.sql.ts', {
+		tables: [{ rel: { name: 'team' }, columns: [column('team', 'uuid')] }],
+		queries: [select({ columns: [id] })],
+	});
+	assert.match(lone, /Promise<string\[\]>/);
+	const rows = {
+		'in another order': [id, note, name],
+		'with one more': [id, name, note, note],
+		'with one less': [id, name],
+		'as after an outer join': [
+			id,
+			column('name', 'text', { ...team, notNull: false }),
+			note,
+		],
+		'of another table': [
+			column('team', 'uuid', other),
+			column('name', 'text', other),
+			column('note', 'text', other),
+		],
+		'as in "other as name"': [
+			id,
+			column('name', 'text', { ...team, originalName: 'other' }),
+			note,
+		],
+		'as in "name as title"': [id, column('title', 'text', own), note],
+		'of a CTE named team': [id, column('name', 'integer', team), note],
+		'of lists': [id, column('name', 'text', { ...team, isArray: true }), note],
+	};
+	const types = Object.entries(rows).map(async ([why, columns]) => {
+		assert.equal(await typeOf(columns), 'SelectAllRow', why);
+	});
+	await Promise.all(types);
+});
+
+test('models no query uses can be left out, whatever they hold', async () => {
+	const own = column('role', 'role', { table: { name: 'team' } });
+	const embed = column('user', '', { embedTable: { name: 'user' } });
+	const setup = {
+		tables: [
+			{ rel: { name: 'team' }, columns: [own] },
+			{ rel: { name: 'user' }, columns: [column('user', 'uuid')] },
+			{
+				rel: { name: 'matrix' },
+				columns: [column('cells', 'text', { arrayDims: 2 })],
+			},
+		],
+		enums: [
+			{ name: 'role', vals: ['owner'] },
+			{ name: 'mood', vals: ['happy'] },
+		],
+		queries: [
+			select({ columns: [own] }),
+			select({ name: 'SelectUsers', columns: [embed] }),
+		],
+	};
+	await assert.rejects(run(setup), /array of arrays/);
+	const text = await textOf('models.ts', {
+		...setup,
+		options: { omit_unused_models: true },
+	});
+	const types = [...text.matchAll(/export type (\w+)/g)].map(
+		([, name]) => name,
+	);
+	assert.deepEqual(types, ['Role', 'Team', 'User']);
+	const mood = await textOf('models.ts', { enums: setup.enums });
+	assert.match(mood, /export type Mood/);
+});
+
+test('imports are in the order simple-import-sort wants', async () => {
+	const from = ['./b', 'ulid', '../../z', '../a', '@scope/x', './a10', './a9'];
+	const text = await textOf('team.sql.ts', {
+		...one({ columns: from.map((_, index) => column('c', `t${index}`)) }),
+		options: {
+			overrides: from.map((path, index) => ({
+				db_type: `t${index}`,
+				type: `T${index}`,
+				from: path,
+				decode: `decode${index}`,
+			})),
+		},
+	});
+	const messages = new Linter().verify(text, {
+		languageOptions: { parser: ts.parser },
+		plugins: { sort: simpleImportSort },
+		rules: { 'sort/imports': 'error' },
+	});
+	assert.deepEqual(messages, []);
+	assert.match(text, /@scope/);
+});
+
+test('parameters are sent in the order of their numbers', async () => {
+	const text = await textOf(
+		'team.sql.ts',
+		one({
+			params: [
+				{ number: 2, column: column('second', 'text') },
+				{ number: 1, column: column('first', 'text') },
+			],
+		}),
+	);
+	assert.match(text, /\[\s*params\.first,\s*params\.second,?\s*\]/);
+});
+
+test('names', () => {
+	const { type, property } = createNamer(['url', 'ID']);
+	assert.equal(property('user_id'), 'userID');
+	assert.equal(property('url_path'), 'urlPath');
+	assert.equal(property('userName'), 'userName');
+	assert.equal(property('ALL_CAPS'), 'allCaps');
+	assert.equal(property('?column?'), 'column');
+	assert.equal(property('??'), '');
+	assert.equal(type('image_url'), 'ImageURL');
+	assert.equal(type('2fa'), '_2fa');
+	assert.equal(lowerFirst('SelectOne'), 'selectOne');
+	assert.equal(lowerFirst('HTTPLog'), 'httpLog');
+	assert.deepEqual(numberRepeats(['a', 'a2', 'a', 'a']), [
+		'a',
+		'a2',
+		'a3',
+		'a4',
+	]);
+	assert.deepEqual(numberRepeats(['id', 'id', 'id2']), ['id', 'id3', 'id2']);
+});
+
+const styles: Record<string, prettier.Options> = {
+	defaults: {},
+	tabs: {
+		useTabs: true,
+		singleQuote: true,
+		experimentalTernaries: true,
+		bracketSameLine: true,
+		singleAttributePerLine: true,
+	},
+	narrow: { printWidth: 40, semi: false, trailingComma: 'none' },
+	wide: { printWidth: 200, arrowParens: 'avoid', quoteProps: 'consistent' },
+	twice: { printWidth: 50, experimentalOperatorPosition: 'start' },
+	odd: { tabWidth: 3, bracketSpacing: false, objectWrap: 'collapse' },
+};
+
+Object.entries(styles).forEach(([name, style]) =>
+	test(`satisfies the project's Prettier: ${name}`, async () => {
+		const root = await mkdtemp(join(tmpdir(), 'style-'));
+		await writeFile(join(root, '.prettierrc.json'), JSON.stringify(style));
+		const folder = join(root, 'src', 'db');
+		const params = ['first', 'second', 'third'].map((name, index) => ({
+			number: index + 1,
+			column: column(name, 'timestamptz', { notNull: false }),
+		}));
+		const columns = [column('a', 'text'), column('b-c', 'jsonb')];
+		const files = await run({
+			folder,
+			tables: [{ rel: { name: 'team' }, columns }],
+			queries: [select({ params, columns }), select({ name: 'Delete' })],
+		});
+		assert.equal(files.length, 3);
+		const checks = files.map(({ name, text }) =>
+			prettier.check(text, { ...style, filepath: join(folder, name) }),
+		);
+		assert.deepEqual(await Promise.all(checks), [true, true, true]);
+	}),
+);
+
+test('reads .editorconfig, as the Prettier command does', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'editor-'));
+	await writeFile(
+		join(root, '.editorconfig'),
+		'root = true\n[*]\nindent_style = tab\n',
+	);
+	const text = await textOf('team.sql.ts', { folder: join(root, 'db') });
+	assert.match(text, /^\treturn rows/m);
+});
+
+test("uses the project's own Prettier and its plugins", async () => {
+	const root = await mkdtemp(join(tmpdir(), 'own-'));
+	const install = async (name: string, code: string) => {
+		const folder = join(root, 'node_modules', name);
+		await mkdir(folder, { recursive: true });
+		await writeFile(
+			join(folder, 'package.json'),
+			JSON.stringify({ name, type: 'module', exports: './index.js' }),
+		);
+		await writeFile(join(folder, 'index.js'), code);
+	};
+	await install(
+		'prettier',
+		`export * from ${JSON.stringify(import.meta.resolve('prettier'))};
+		import * as real from ${JSON.stringify(import.meta.resolve('prettier'))};
+		export const format = async (text, options) =>
+			'// own\\n' + (await real.format(text, options));`,
+	);
+	await install(
+		'prettier-plugin-mine',
+		'process.env.PLUGIN_LOADED = "yes"; export const languages = [];',
+	);
+	await writeFile(
+		join(root, '.prettierrc.json'),
+		JSON.stringify({ plugins: ['prettier-plugin-mine'] }),
+	);
+	const text = await textOf('team.sql.ts', { folder: join(root, 'db') });
+	assert.match(text, /^\/\/ own\n/);
+	assert.equal(process.env['PLUGIN_LOADED'], 'yes');
+});

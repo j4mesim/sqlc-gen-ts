@@ -1,0 +1,42 @@
+{
+	"name": "sqlc-gen-typescript",
+	"version": "0.1.0",
+	"description": "sqlc plugin that writes typed, Prettier-formatted TypeScript for node-postgres",
+	"license": "MIT",
+	"type": "module",
+	"private": true,
+	"bin": {
+		"sqlc-gen-typescript": "bin/sqlc-gen-typescript"
+	},
+	"files": [
+		"bin",
+		"dist",
+		"runtime",
+		"src/proto/LICENSE"
+	],
+	"engines": {
+		"node": ">=22"
+	},
+	"scripts": {
+		"build": "tsc -p tsconfig.build.json",
+		"check": "tsc && eslint . && prettier --check .",
+		"proto": "buf generate src/proto --template buf.gen.yaml"
+	},
+	"dependencies": {
+		"@bufbuild/protobuf": "^2.17.0",
+		"prettier": "^3.10.3"
+	},
+	"devDependencies": {
+		"@bufbuild/buf": "^1.76.0",
+		"@bufbuild/protoc-gen-es": "^2.17.0",
+		"@eslint/js": "^10.0.1",
+		"@types/node": "^22.20.8",
+		"@types/pg": "^8.23.1",
+		"eslint": "^10.17.0",
+		"eslint-config-prettier": "^10.2.0",
+		"eslint-plugin-simple-import-sort": "^14.0.0",
+		"pg": "^8.23.1",
+		"typescript": "^6.0.3",
+		"typescript-eslint": "^8.77.0"
+	}
+}

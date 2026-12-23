@@ -1,0 +1,90 @@
+# One deliberate bug a line: file, text, replacement, what is then wrong. Separated by tabs. ∅ stands for no text.
+runtime/sqlc.ts	text, values, types, rowMode	text, values, rowMode	pg's replaceable parsers decode the values
+runtime/sqlc.ts	rows.length > 1	rows.length > 2	:one accepts two rows
+runtime/sqlc.ts	return result.rowCount ?? 0	return result.rows.length	:execrows counts returned rows
+runtime/sqlc.ts	if (text === null || text === undefined) {	if (text === null) return null as T;if (text === undefined) {	a null passes for a value that never is
+runtime/sqlc.ts	text === null || text === undefined ? null : decode(text)	text ? decode(text) : null	an empty text becomes null
+runtime/sqlc.ts	return text === 't';	return text === 't' || true;	false is read as true
+runtime/sqlc.ts	text.slice(2), 'hex'	text.slice(2), 'utf8'	bytea is read as text
+runtime/sqlc.ts	.slice(0, 3)),	.slice(0, 2)),	milliseconds lose a digit
+runtime/sqlc.ts	.padEnd(3, '0')	∅	a fraction of .4 is 4 milliseconds
+runtime/sqlc.ts	parts[8] === '-' ? -offset : offset	offset	offsets west of Greenwich are added
+runtime/sqlc.ts	+ number(11)	+ 0	old offsets lose their seconds
+runtime/sqlc.ts	number(9) * 60 + number(10)	number(9) * 60	offsets lose their minutes
+runtime/sqlc.ts	1 - number(1)	-number(1)	years BC are one off
+runtime/sqlc.ts	Number.isNaN(time)	time === 0.5	a time past the last Date is an invalid Date
+runtime/sqlc.ts	if (value === undefined) {	if (value === undefined) return text as T;if (value === undefined) {	an unknown enum value passes
+runtime/sqlc.ts	text.indexOf('{') + 1	1	array bounds are read as items
+runtime/sqlc.ts	=> JSON.stringify(value)	=> value	JSON parameters are sent as pg would
+src/names.ts	(?!\p{Ll})	∅	an acronym takes the next word's first letter
+src/names.ts	found.map((w) => w.toLowerCase())	found	names in capitals stay in capitals
+src/names.ts	isTaken(); n++	n < 0 && isTaken(); n++	two columns of one name share a property
+src/names.ts	: `_${joined}`	: joined	a type starts with a digit
+src/names.ts	'delete do else	'do else	a query named Delete is declared as delete
+src/options.ts	if (known.includes(key)) return;	if (key !== '') return;	unknown options pass
+src/options.ts	name === undefined || isIdentifier(name)	name === undefined || isIdentifier(name) || true	a type that can't be imported passes
+src/options.ts	if (dbType !== undefined && column === undefined) {	if (dbType !== undefined) {	an override of both a type and a column passes
+src/postgres.ts	'any', 'anyelement'	'anyelement'	a type sqlc couldn't tell passes
+src/postgres.ts	name.replace(/^pg_catalog\./, '')	name	parameters keep pg_catalog in their type
+src/postgres.ts	case 'oid':	case 'numeric':	a numeric is rounded
+src/postgres.ts	'sqlc.asJSON', 'sqlc.encodeJSON'	'sqlc.asJSON'	JSON parameters aren't encoded
+src/plan.ts	engine !== 'postgresql'	engine === ''	another engine passes
+src/plan.ts	taken.has(name) ? `globalThis.${name}` : name	taken.has(`${name} `) ? '' : name	a table named date takes the Date type
+src/plan.ts	.sort((a, b) => a.number - b.number)	∅	parameters are sent in sqlc's order
+src/plan.ts	if (slice) {	if (slice?.name === '') {	sqlc.slice passes
+src/plan.ts	query.columns.length === 0	query.columns.length < 0	:many without columns passes
+src/plan.ts	column.notNull === own.notNull	true	an outer-joined table is never null
+src/plan.ts	column.name === own?.name &&	own !== undefined &&	a table's columns in another order are that table
+src/plan.ts	sameTable(context, column.table, table.rel) &&	(sameTable(context, column.table, table.rel) || true) &&	another table with the same columns is that table
+src/plan.ts	query.columns.length === table.columns.length &&	query.columns.length !== 0 &&	a table's first columns are that table
+src/plan.ts	column.arrayDims > 1	column.arrayDims > 9	arrays of arrays pass
+src/plan.ts	nullable: !column.notNull	nullable: false	nothing is nullable
+src/plan.ts	encode === undefined ? base.encode : [encode, ...base.encode]	base.encode	an override's encode isn't called
+src/plan.ts	[...decoded, decode]	decoded	an override's decode isn't called
+src/plan.ts	(item.name === type?.name && item.schema === schema)	(item.name === '' && item.schema === schema)	enums are plain strings
+src/plan.ts	columnNames.includes(target.column)	columnNames.includes(`${target.column} `)	overrides of a column do nothing
+src/plan.ts	typeNames.includes(normalizeType(target.dbType))	typeNames.includes(target.dbType)	an override of bigint misses int8
+src/plan.ts	if (seen.has(name)) {	if (seen.has(`${name} `)) {	two things of one name pass
+src/write.ts	position += part.model.fields.length;	position += 1;	columns after an embed are read from the wrong place
+src/write.ts	/[\\`]|\$(?=\{)/g	/[\\`]/g	SQL with ${ is a JavaScript expression
+src/write.ts	/[\\`]|\$(?=\{)/g	/[`]|\$(?=\{)/g	SQL loses its backslashes
+src/write.ts	.replaceAll('*/', '*\\/')	∅	a comment in SQL ends the TypeScript comment
+src/write.ts	exported ? '' :	exported || true ? '' :	a query named Delete isn't exported
+src/write.ts	(isIdentifier(name) ? name : quote(name))	name	a property's name isn't quoted
+src/write.ts	field.array ? `sqlc.asArray(${item})` : item	item	an array is read as one item
+src/format.ts	editorconfig: true	editorconfig: false	.editorconfig is ignored
+src/format.ts	process.chdir(dirname(configFile))	dirname(configFile)	a config's plugins aren't found
+src/format.ts	project.resolve('prettier')	project.resolve('./nope')	the project's own Prettier isn't used
+src/format.ts	{ ...config, filepath }	{ ...(config && {}), filepath }	the project's config isn't used
+src/plan.ts	options.omitUnusedModels && !isUsed(rel, columns)	isUsed(rel, []) && rel.name === ''	unused tables are written
+src/plan.ts	!options.omitUnusedModels || used.has(type)	true || used.has(type)	unused enums are written
+src/plan.ts	embedTable && sameTable({ defaultSchema }, embedTable, rel)	embedTable && embedTable === rel	an embedded table counts as unused
+src/write.ts	climbs(b) - climbs(a) || compare(a, b)	climbs(a) - climbs(b) || compare(a, b)	imports are out of order
+src/plan.ts	(column.originalName || column.name) === own.name &&	∅	a table's columns under each other's names are that table
+src/plan.ts	sameType(column, own) &&	(sameType(column, own) || true) &&	a CTE named like a table is that table
+src/plan.ts	isArray || arrayDims > 0,	(isArray || arrayDims > 0) && false,	a list of a table's column is that column
+src/plan.ts	whole && query.columns.length > 1	whole	a table's only column comes in an object
+runtime/sqlc.ts	Number.isNaN(number) && text !== 'NaN'	Number.isNaN(number) && text === ''	text is read as the number NaN
+runtime/sqlc.ts	text === '' || (	(	an empty text is read as the number 0
+runtime/sqlc.ts	text !== 't' && text !== 'f'	text === ''	any text is read as a boolean
+runtime/sqlc.ts	bytes.length * 2 !== text.length - 2	bytes.length < 0	bytea is cut where it isn't hex
+runtime/sqlc.ts	item += piece.slice(1);	item += piece;	escapes stay in array items
+runtime/sqlc.ts	item === 'NULL' && !wasQuoted	item === '' && !wasQuoted	a null in an array is the text NULL
+runtime/sqlc.ts	item === 'NULL' && !wasQuoted	item === 'NULL' && (!wasQuoted || true)	the text NULL in an array is a null
+runtime/sqlc.ts	} else if (piece === '{') {	} else if (piece === '{{') {	arrays of arrays are read as text
+runtime/sqlc.ts	year > 0 ? '' : ' BC'	''	years BC are sent as years AD
+runtime/sqlc.ts	year > 0 ? year : 1 - year	year	a year BC is sent with a sign
+runtime/sqlc.ts	.padStart(4, '0')	∅	year 1 is sent as one digit
+src/plan.ts	['box', 'geometry', 'geography']	['box']	arrays of geometry pass
+src/plan.ts	|| builtIns.includes(name) ?	|| builtIns.includes(`${name} `) ?	number is imported
+src/plan.ts	`${name} ${from}`	`${name} ${from.slice(0, 0)}`	one name from two files passes
+src/plan.ts	from !== models && (	from === models && (	a type named like a table passes
+src/options.ts	!generatedLocals.includes(name)	generatedLocals.length === 0	a decode named like a variable of ours passes
+src/generate.ts	plain.length === 0 ||	plain.length >= 0 ||	sqlc can run away from its config
+src/names.ts	(unique !== name && names.includes(unique))	(unique !== name && names.length === 0)	a repeated column takes another column's name
+src/plan.ts	|| used.has(decode)	|| used.has(`${decode} `)	an enum that only an override decodes is left out
+src/plan.ts	override?.raw ? rawText	override?.raw && column.name === '' ? rawText	raw does nothing
+src/plan.ts	[`${schema}.${name}`]	[name, `${schema}.${name}`]	an override reaches types of the same name in other schemas
+src/plan.ts	known.includes(target.column)) return;	known.length >= 0) return;	a misspelled column in an override passes
+src/format.ts	formatted === text || passes === 1	formatted === text || passes > 0	Prettier runs once
+runtime/sqlc.ts	!Number.isSafeInteger(number)	number === 0.5	an integer too large for a number is rounded

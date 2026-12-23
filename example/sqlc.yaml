@@ -1,0 +1,32 @@
+version: '2'
+plugins:
+  - name: ts
+    process:
+      cmd: ../bin/sqlc-gen-typescript
+    env: [PATH]
+sql:
+  - engine: postgresql
+    schema: schema.sql
+    queries: queries
+    codegen:
+      - plugin: ts
+        out: generated
+        options:
+          import_extension: ts
+          initialisms: [url]
+          overrides:
+            - column: author.author
+              type: AuthorID
+              from: ../ids.ts
+              decode: decodeAuthorID
+              encode: encodeAuthorID
+            - column: book.meta
+              type: Meta
+              from: ../meta.ts
+              decode: parseMeta
+            - column: book.notes
+              type: Note
+              from: ../meta.ts
+            - db_type: bigint
+              type: bigint
+              decode: BigInt
