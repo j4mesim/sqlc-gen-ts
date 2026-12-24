@@ -20,6 +20,7 @@
 		"sqlc-gen-ts": "bin/sqlc-gen-ts"
 	},
 	"files": [
+		"CHANGELOG.md",
 		"bin",
 		"dist",
 		"runtime",
