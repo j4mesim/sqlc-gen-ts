@@ -351,6 +351,14 @@ unknowns.forEach(([engine, type]) =>
 	}),
 );
 
+test('an override leaves what sqlc cannot type nullable', async () => {
+	const text = await textOf('team.sql.ts', {
+		...one({ columns: [column('x', 'any'), column('y', 'text')] }),
+		...override([{ db_type: 'any', type: 'string', decode: 'String' }]),
+	});
+	assert.match(text, /x: string \| null;\s+y: string\b(?! \|)/);
+});
+
 test('a raw override replaces our conversion', async () => {
 	const text = await textOf('team.sql.ts', {
 		...one({

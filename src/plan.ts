@@ -448,13 +448,13 @@ function planField(
 	const array = column.isArray || column.arrayDims > 0;
 	const isList = array || column.isSqlcSlice;
 	const scalar = planScalar(context, label, column, array);
-	// Nothing rules out a null in a value of an unknown type.
-	const isUnknown = !isList && scalar.type === 'unknown' && isUntyped(column);
+	// sqlc says that what it can't type is never null, without knowing.
+	const mayBeNull = !isList && isUntyped(column);
 	return {
 		property,
 		label,
 		comment: column.comment,
-		nullable: isUnknown || (!column.notNull && !column.isSqlcSlice),
+		nullable: mayBeNull || (!column.notNull && !column.isSqlcSlice),
 		array: isList,
 		scalar,
 	};

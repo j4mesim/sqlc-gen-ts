@@ -33,7 +33,7 @@ sqlc doesn't tell a plugin everything:
 
 - **Some nulls are missed**, as with a cast `max(...)` over no rows, or `sqlc.embed` after a `left join`. Those rows throw.
 - **Some types are wrong**, as with `nullif(...)`. Add a cast.
-- **Some types are missing**, as with `sum` and `max` in MySQL, and are `unknown`. Add a cast to get a type.
+- **Some types are missing**, as with `sum` and `max` in MySQL, and are `unknown`. Add a cast to get a type. With an override instead, they may still be `null`.
 - **Some parameters are lost** in MySQL and SQLite: all but the first of `in (?, ?)`, `sqlc.arg` in a MySQL `with` or `update ... join`, and those of SQLite's `on conflict`. Those queries are refused.
 - **Overrides of a `column` get lost** through a CTE, and for parameters such as `any(@ids::uuid[])`.
 
