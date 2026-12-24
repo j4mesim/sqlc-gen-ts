@@ -49,11 +49,15 @@ jobs:
       - name: whether more than the docs changed
         id: changes
         run: |
-          if [[ $GITHUB_EVENT_NAME == pull_request ]] && ! git diff --name-only HEAD^1 HEAD | grep -qvE '(\.md|LICENSE)$'; then
-            echo "only docs changed"
-          else
-            echo "code=true" >>"$GITHUB_OUTPUT"
+          if [[ $GITHUB_EVENT_NAME == pull_request ]]; then
+            # On its own line, so that git failing fails the job. A rename counts as both of its names.
+            changed=$(git diff --name-only --no-renames HEAD^1 HEAD)
+            if ! grep -qvE '(\.md|LICENSE)$' <<<"$changed"; then
+              echo "only docs changed"
+              exit
+            fi
           fi
+          echo "code=true" >>"$GITHUB_OUTPUT"
       - if: steps.changes.outputs.code
         run: bash scripts/setup.sh
       - if: steps.changes.outputs.code
