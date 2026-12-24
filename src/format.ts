@@ -56,16 +56,17 @@ async function formatFully(
 }
 
 async function loadPrettier(folder: string): Promise<Prettier> {
-	const project = createRequire(join(folder, 'models.ts'));
+	const { resolve } = createRequire(import.meta.url);
 	try {
-		const path = project.resolve('prettier');
+		// `folder` can be outside the project that runs sqlc.
+		const path = resolve('prettier', { paths: [folder, process.cwd()] });
 		const loaded = await import(pathToFileURL(path).href);
 		return loaded.default ?? loaded;
 	} catch (error) {
 		const code = error instanceof Error && 'code' in error && error.code;
 		if (code !== 'MODULE_NOT_FOUND') throw error;
 		throw new Refusal(
-			`option prettier: no prettier is installed for ${folder}`,
+			`option prettier: no prettier is installed for ${folder} or ${process.cwd()}`,
 		);
 	}
 }

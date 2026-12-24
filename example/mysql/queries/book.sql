@@ -30,3 +30,8 @@ select
 	pages + 1 as more
 from book
 group by book.pages;
+
+-- name: SelectUntyped :one
+-- sqlc can't tell the type of a sum.
+select sum(pages) as pages, sum(shelf) as shelf
+from book;

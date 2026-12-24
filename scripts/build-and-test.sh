@@ -51,8 +51,24 @@ start_mysql() {
 	export MYSQL_URL
 }
 
+# Whether the copy of the checkout in FOLDER passes with a bug in FILE. Runs only what the bug can reach: the tests of a
+# database use nothing but its generated folder. That folder changing isn't counted: only failing to generate, compile
+# or pass shows that the bug matters.
+passes() {
+	local copy=$1 file=$2 name changed=()
+	if [[ $file == src/* ]]; then run_test "$copy" generate || return 1; fi
+	(cd "$copy/example" && sqlc generate) || return 1
+	for name in postgres mysql sqlite; do
+		diff -rq "$root/example/$name/generated" "$copy/example/$name/generated" || changed+=("$name")
+	done
+	((${#changed[@]} > 0)) || return 0
+	(cd "$copy" && npx tsc --incremental --tsBuildInfoFile .check.tsbuildinfo) || return 1
+	for name in "${changed[@]}"; do run_test "$copy" "$name" || return 1; done
+}
+
 # Each runs in the checkout in a FOLDER.
-build() (cd "$1" && npm run -s build)
+run_test() (cd "$1" && node --test --test-reporter=spec --test-timeout=60000 "test/$2.test.ts")
+build() (cd "$1" && npm run -s build -- --incremental --tsBuildInfoFile .build.tsbuildinfo)
 run_tests() (cd "$1" && npx tsc && npx prettier --check . && node --test --test-reporter=spec --test-concurrency=1 --test-timeout=60000 'test/*.test.ts')
 
 # Installs what npm would publish in an empty project, and generates there without and with Prettier.
@@ -98,6 +114,16 @@ all)
 	run_tests "$root"
 	;;
 mutants)
+	# First, as the rest takes minutes.
+	stale=0
+	while IFS=$'\t' read -r file from _ why; do
+		[[ -z $file || $file == \#* ]] && continue
+		if [[ $(<"$root/$file") != *"$from"* ]]; then
+			echo "STALE   $why: \`$from\` is not in $file" >&2
+			stale=1
+		fi
+	done <"$root/scripts/mutants.txt"
+	[[ $stale == 0 ]] || exit 1
 	start_postgres
 	start_mysql
 	copy=$(mktemp -d)
@@ -119,26 +145,23 @@ mutants)
 		# Two tabs in a row would read as one, so no text needs a sign of its own.
 		[[ $to == ∅ ]] && to=
 		text=$(<"$root/$file")
-		if [[ $text != *"$from"* ]]; then
-			echo "STALE   $why: \`$from\` is not in $file" >&2
-			exit 1
-		fi
 		printf '%s\n' "${text/"$from"/"$to"}" >"$copy/$file"
-		if ! build "$copy" >"$copy/$total.log" 2>&1; then
+		# The plugin copies runtime/ as it is, so only src/ needs a build.
+		if [[ $file == src/* ]] && ! build "$copy" >"$copy/$total.log" 2>&1; then
 			echo "BROKEN  $why: the plugin no longer compiles" >&2
 			cat "$copy/$total.log" >&2
 			exit 1
 		fi
-		# The generated text changing isn't counted: only failing to generate, compile or pass shows the bug matters.
-		if (cd "$copy/example" && sqlc generate) >>"$copy/$total.log" 2>&1 && run_tests "$copy" >>"$copy/$total.log" 2>&1; then
+		if passes "$copy" "$file" >>"$copy/$total.log" 2>&1; then
 			echo "MISSED  $why"
 			missed=$((missed + 1))
 		else
 			echo "caught  $why"
 		fi
 		reset_copy
+		if [[ $file == src/* ]]; then build "$copy"; fi
 	done <"$root/scripts/mutants.txt"
-	# If the runs broke a database, every bug after that looked caught.
+	# If the bugs broke a database, every bug after that looked caught.
 	if ! { build "$copy" && (cd "$copy/example" && sqlc generate) && run_tests "$copy"; } >"$copy/none.log" 2>&1; then
 		echo "the tests fail without a bug too, so the results mean nothing" >&2
 		cat "$copy/none.log" >&2

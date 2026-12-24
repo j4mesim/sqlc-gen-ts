@@ -66,7 +66,6 @@ export const postgres: Engine = {
 	isSync: false,
 	isText: true,
 	defaultSchema: 'public',
-	castHint: '::text',
 	hasSlices: false,
 	hasInsertID: false,
 	normalizeType,

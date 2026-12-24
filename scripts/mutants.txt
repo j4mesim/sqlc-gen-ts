@@ -38,7 +38,7 @@ src/plan.ts	column.name === own?.name &&	own !== undefined &&	a table's columns 
 src/plan.ts	sameTable(context, column.table, table.rel) &&	(sameTable(context, column.table, table.rel) || true) &&	another table with the same columns is that table
 src/plan.ts	query.columns.length === table.columns.length &&	query.columns.length !== 0 &&	a table's first columns are that table
 src/plan.ts	column.arrayDims > 1	column.arrayDims > 9	arrays of arrays pass
-src/plan.ts	nullable: !column.notNull	nullable: false	nothing is nullable
+src/plan.ts	(!column.notNull && !column	(false && !column	nothing is nullable
 src/plan.ts	encode === undefined ? base.encode : [encode, ...base.encode]	base.encode	an override's encode isn't called
 src/plan.ts	[...decoded, decode]	decoded	an override's decode isn't called
 src/plan.ts	(item.name === type?.name && item.schema === schema)	(item.name === '' && item.schema === schema)	enums are plain strings
@@ -54,7 +54,8 @@ src/write.ts	(isIdentifier(name) ? name : quote(name))	name	a property's name is
 src/write.ts	field.array ? `sqlc.asArray(${item})` : item	item	an array is read as one item
 src/format.ts	editorconfig: true	editorconfig: false	.editorconfig is ignored
 src/format.ts	process.chdir(dirname(configFile))	dirname(configFile)	a config's plugins aren't found
-src/format.ts	project.resolve('prettier')	project.resolve('./nope')	the project's own Prettier isn't used
+src/format.ts	paths: [folder, process.cwd()]	paths: [process.cwd()]	the Prettier nearest to the output isn't used
+src/format.ts	paths: [folder, process.cwd()]	paths: [folder]	the Prettier of a project that writes outside itself isn't found
 src/format.ts	{ ...options, filepath }	{ ...(options && {}), filepath }	the project's config isn't used
 src/plan.ts	options.omitUnusedModels && !isUsed(rel, columns)	isUsed(rel, []) && rel.name === ''	unused tables are written
 src/plan.ts	!options.omitUnusedModels || used.has(type)	true || used.has(type)	unused enums are written
@@ -80,7 +81,8 @@ src/plan.ts	|| builtIns.includes(name) ?	|| builtIns.includes(`${name} `) ?	numb
 src/plan.ts	`${name} ${from}`	`${name} ${from.slice(0, 0)}`	one name from two files passes
 src/plan.ts	from !== models && (	from === models && (	a type named like a table passes
 src/options.ts	!generatedLocals.includes(name)	generatedLocals.length === 0	a decode named like a variable of ours passes
-src/generate.ts	plain.length === 0 ||	plain.length >= 0 ||	sqlc can run away from its config
+src/generate.ts	known.length === 0 ||	known.length >= 0 ||	sqlc can run away from its config
+src/generate.ts	paths.map(beforePattern)	paths.map((path) => (path === beforePattern(path) ? path : '.'))	sqlc can run away from its config when all paths are patterns
 src/names.ts	(unique !== name && names.includes(unique))	(unique !== name && names.length === 0)	a repeated column takes another column's name
 src/plan.ts	|| used.has(decode)	|| used.has(`${decode} `)	an enum that only an override decodes is left out
 src/plan.ts	override?.raw ?	override?.raw && column.name === '' ?	raw does nothing
@@ -100,14 +102,12 @@ src/sqlite.ts	number === undefined && isMixed	number === undefined && isMixed &&
 src/sqlite.ts	param.number === (number ?? bare)	param.number === bare || params.length > 0	a parameter's number is ignored
 src/place.ts	if (!params.includes(column)) params.push(column);	params.push(column);	a parameter in two places is passed twice
 src/plan.ts	!column.notNull && !column.isSqlcSlice	!column.notNull	a list can be null
-src/plan.ts	if (isOverridden) return	if (isOverridden || label !== '') return	a made-up type passes without an override
 runtime/mysql.ts	typeCast: (_field, next) => next(),	∅	mysql2's replaceable parsers decode the values
 runtime/mysql.ts	nestTables: false,	∅	a connection's nestTables names the columns
-runtime/mysql.ts	bigNumberStrings: true,	∅	MySQL's bigints are rounded
+runtime/mysql.ts	bigNumberStrings: true,	∅	a raw bigint is a number when it is small
 runtime/mysql.ts	decimalNumbers: false,	∅	a connection's decimalNumbers rounds decimals
 runtime/mysql.ts	dateStrings: true,	∅	MySQL's dates are Dates in a guessed time zone
 runtime/mysql.ts	jsonStrings: true,	∅	MySQL's JSON is parsed before we decode it
-runtime/mysql.ts	namedPlaceholders: false,	∅	a connection's namedPlaceholders refuses our lists
 runtime/mysql.ts	BigInt.asUintN(64, BigInt(id))	BigInt(id)	the upper half of new ids is negative
 runtime/mysql.ts	result.affectedRows : result.length	0 : result.length	:execrows is always 0 on MySQL
 runtime/mysql.ts	number !== 0 && number !== 1	number < 0	any number is a boolean on MySQL
@@ -135,3 +135,7 @@ runtime/lists.ts	length === 0 ?	length < 0 ?	an empty list isn't SQL
 runtime/lists.ts	values: values.flat()	values	a list is sent as one parameter
 src/format.ts	...(config !== undefined && { config }),	∅	the config file that was asked for isn't used
 src/options.ts	return value && 'found';	return 'found';	false doesn't turn Prettier off
+src/plan.ts	nullable: mayBeNull || (	nullable: (mayBeNull && false) || (	a null of an unknown type throws
+src/plan.ts	const mayBeNull = !isList && isUntyped	const mayBeNull = !isList && scalar.type === 'unknown' && isUntyped	an override hides that a value may be null
+src/plan.ts	type: 'unknown',	type: 'any',	an unknown type is any
+src/write.ts	type === 'unknown' ? type : 	∅	unknown is joined with null or undefined

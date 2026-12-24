@@ -97,11 +97,6 @@ async function textOf(name: string, setup: Setup): Promise<string> {
 const refusals: [why: string, message: RegExp, setup: Setup][] = [
 	['another engine', /engine oracle is not supported/, { engine: 'oracle' }],
 	[
-		'a type SQLite lets anyone make up',
-		/no TypeScript type for unixtime; add an override/,
-		{ engine: 'sqlite', ...one({ columns: [column('x', 'unixtime')] }) },
-	],
-	[
 		'a nameless parameter beside a list',
 		/SelectAll uses \? beside sqlc\.slice; name every parameter/,
 		{
@@ -117,11 +112,6 @@ const refusals: [why: string, message: RegExp, setup: Setup][] = [
 	],
 	['a command', /:copyfrom is not supported/, one({ cmd: ':copyfrom' })],
 	['no columns', /returns no columns/, one({ columns: [] })],
-	[
-		'an unknown type',
-		/can't tell the type of SelectAll\.x; add a cast/,
-		one({ columns: [column('x', 'any')] }),
-	],
 	[
 		'arrays of arrays',
 		/array of arrays/,
@@ -143,6 +133,15 @@ const refusals: [why: string, message: RegExp, setup: Setup][] = [
 		{
 			schema: ['schema.sql', '*.sql'],
 			paths: ['db'],
+			options: { prettier: true },
+		},
+	],
+	[
+		'running away from the folder of the config, with only patterns',
+		/no db\/migrations or queries in .*; run sqlc in the folder/,
+		{
+			schema: ['db/migrations/*.sql', '*.sql'],
+			paths: ['queries/a?.sql'],
 			options: { prettier: true },
 		},
 	],
@@ -346,6 +345,35 @@ test('imports get the extension that was asked for', async () => {
 	assert.equal(await importOf({}), './sqlc');
 	assert.equal(await importOf({ import_extension: 'js' }), './sqlc.js');
 	assert.equal(await importOf({ import_extension: 'ts' }), './sqlc.ts');
+});
+
+const unknowns: [engine: string, type: string][] = [
+	['postgresql', 'any'],
+	['postgresql', 'pg_catalog.record'],
+	['mysql', 'any'],
+	['mysql', 'geometry'],
+	['sqlite', 'any'],
+	['sqlite', 'geopoint'],
+];
+
+unknowns.forEach(([engine, type]) =>
+	test(`${type} in ${engine} is unknown`, async () => {
+		const text = await textOf('team.sql.ts', {
+			engine,
+			...one({
+				columns: [column('x', type), column('y', type, { notNull: false })],
+			}),
+		});
+		assert.match(text, /\{\n\tx: unknown;\n\ty: unknown;\n\}/);
+	}),
+);
+
+test('an override leaves what sqlc cannot type nullable', async () => {
+	const text = await textOf('team.sql.ts', {
+		...one({ columns: [column('x', 'any'), column('y', 'text')] }),
+		...override([{ db_type: 'any', type: 'string', decode: 'String' }]),
+	});
+	assert.match(text, /x: string \| null;\s+y: string\b(?! \|)/);
 });
 
 test('a raw override replaces our conversion', async () => {
@@ -749,6 +777,7 @@ test('formats with the config file that was asked for', async () => {
 
 test('without the option, Prettier is not used', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'plain-'));
+	process.chdir(root);
 	await writeFile(join(root, '.prettierrc.json'), '{"semi":false}');
 	const folder = join(root, 'db');
 	const text = await textOf('team.sql.ts', { folder });
@@ -762,6 +791,16 @@ test('without the option, Prettier is not used', async () => {
 		name: 'Refusal',
 		message: /no prettier is installed for/,
 	});
+});
+
+test('uses the Prettier of the project, when the output is outside it', async () => {
+	process.chdir(await projectWithPrettier());
+	const folder = await mkdtemp(join(tmpdir(), 'outside-'));
+	const text = await textOf('team.sql.ts', {
+		folder,
+		options: { prettier: true },
+	});
+	assert.match(text, /^ {2}return rows/m);
 });
 
 test('reads .editorconfig, as the Prettier command does', async () => {

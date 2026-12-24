@@ -124,7 +124,6 @@ export const mysql: Engine = {
 	isSync: false,
 	isText: false,
 	defaultSchema: 'public',
-	castHint: 'cast(... as char)',
 	hasSlices: true,
 	hasInsertID: true,
 	normalizeType,

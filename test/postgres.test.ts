@@ -8,6 +8,7 @@ import * as author from '../example/postgres/generated/author.sql.ts';
 import * as book from '../example/postgres/generated/book.sql.ts';
 import * as sample from '../example/postgres/generated/sample.sql.ts';
 import * as sqlc from '../example/postgres/generated/sqlc.ts';
+import * as untyped from '../example/postgres/generated/untyped.sql.ts';
 import { encodeAuthorID } from '../example/postgres/ids.ts';
 
 // What an app may do for its other queries. The generated types have to hold.
@@ -249,6 +250,13 @@ test('random texts survive an array', async () => {
 		Array.from({ length: Math.floor(Math.random() * 6) }, pick).join(''),
 	);
 	assert.deepEqual(await sample.selectTexts(pool, { texts }), texts);
+});
+
+test('a value of a type sqlc does not know is unknown', async () => {
+	assert.equal(await untyped.selectUntyped(pool), undefined);
+	await insertAuthor('Jane');
+	const pair: unknown = await untyped.selectUntyped(pool);
+	assert.equal(pair, '(Jane,1)');
 });
 
 test('an expression that sqlc gives the wrong type is an error', async () => {
