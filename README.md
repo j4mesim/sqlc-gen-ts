@@ -32,7 +32,8 @@ export async function selectAuthor(
 sqlc doesn't tell a plugin everything:
 
 - **Some nulls are missed**, as with a cast `max(...)` over no rows, or `sqlc.embed` after a `left join`. Those rows throw.
-- **Some types are wrong or missing**, as with `nullif(...)`, or `sum` and `max` in MySQL. Add a cast.
+- **Some types are wrong**, as with `nullif(...)`. Add a cast.
+- **Some types are missing**, as with `sum` and `max` in MySQL, and are `unknown`. Add a cast to get a type. With an override instead, they may still be `null`.
 - **Some parameters are lost** in MySQL and SQLite: all but the first of `in (?, ?)`, `sqlc.arg` in a MySQL `with` or `update ... join`, and those of SQLite's `on conflict`. Those queries are refused.
 - **Overrides of a `column` get lost** through a CTE, and for parameters such as `any(@ids::uuid[])`.
 
@@ -150,7 +151,7 @@ The generated files need only `pg` and `@types/pg`, or `mysql2`, or `better-sqli
 | `binary`, `varbinary`, `blob`, `bit` | `Buffer` |
 | `enum` | a union of its values |
 | `set` | `string`, its values with commas between them |
-| anything else | refused without an override |
+| anything else | `unknown`, as mysql2 gives it |
 
 | SQLite | TypeScript |
 |---|---|
@@ -161,7 +162,7 @@ The generated files need only `pg` and `@types/pg`, or `mysql2`, or `better-sqli
 | `text`, `varchar`, `date`, `datetime`, `timestamp` | `string` |
 | `json` | `unknown`, stored as text |
 | `blob` | `Buffer` |
-| anything else | refused without an override, as SQLite takes any name for a type |
+| anything else | `unknown`, as better-sqlite3 gives it, with integers as `bigint` |
 
 ## Options
 
