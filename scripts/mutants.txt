@@ -54,7 +54,8 @@ src/write.ts	(isIdentifier(name) ? name : quote(name))	name	a property's name is
 src/write.ts	field.array ? `sqlc.asArray(${item})` : item	item	an array is read as one item
 src/format.ts	editorconfig: true	editorconfig: false	.editorconfig is ignored
 src/format.ts	process.chdir(dirname(configFile))	dirname(configFile)	a config's plugins aren't found
-src/format.ts	project.resolve('prettier')	project.resolve('./nope')	the project's own Prettier isn't used
+src/format.ts	paths: [folder, process.cwd()]	paths: [process.cwd()]	the Prettier nearest to the output isn't used
+src/format.ts	paths: [folder, process.cwd()]	paths: [folder]	the Prettier of a project that writes outside itself isn't found
 src/format.ts	{ ...options, filepath }	{ ...(options && {}), filepath }	the project's config isn't used
 src/plan.ts	options.omitUnusedModels && !isUsed(rel, columns)	isUsed(rel, []) && rel.name === ''	unused tables are written
 src/plan.ts	!options.omitUnusedModels || used.has(type)	true || used.has(type)	unused enums are written
@@ -80,7 +81,8 @@ src/plan.ts	|| builtIns.includes(name) ?	|| builtIns.includes(`${name} `) ?	numb
 src/plan.ts	`${name} ${from}`	`${name} ${from.slice(0, 0)}`	one name from two files passes
 src/plan.ts	from !== models && (	from === models && (	a type named like a table passes
 src/options.ts	!generatedLocals.includes(name)	generatedLocals.length === 0	a decode named like a variable of ours passes
-src/generate.ts	plain.length === 0 ||	plain.length >= 0 ||	sqlc can run away from its config
+src/generate.ts	known.length === 0 ||	known.length >= 0 ||	sqlc can run away from its config
+src/generate.ts	paths.map(beforePattern)	paths.map((path) => (path === beforePattern(path) ? path : '.'))	sqlc can run away from its config when all paths are patterns
 src/names.ts	(unique !== name && names.includes(unique))	(unique !== name && names.length === 0)	a repeated column takes another column's name
 src/plan.ts	|| used.has(decode)	|| used.has(`${decode} `)	an enum that only an override decodes is left out
 src/plan.ts	override?.raw ?	override?.raw && column.name === '' ?	raw does nothing

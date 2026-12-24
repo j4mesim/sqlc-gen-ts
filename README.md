@@ -173,7 +173,7 @@ The generated files need only `pg` and `@types/pg`, or `mysql2`, or `better-sqli
   - `raw: true`: skips the usual conversion, so `decode` is given PostgreSQL's text, or what the driver gives: a `string`, `number` or `Buffer`, and from SQLite also a `bigint`; `encode` returns what is sent.
 
   A table or an enum outside the default schema is written with its schema, as in `archive.sample.ids`.
-- **`prettier`** formats the output with the Prettier installed in your project (3 or later), its plugins and `.editorconfig`.
+- **`prettier`** formats the output with the Prettier 3 installed in your project, its plugins and `.editorconfig`.
   - `false` (default): the output is readable, but doesn't follow your style. Format it afterwards, with any tool.
   - `true`: uses the config that Prettier finds for the `out` folder.
   - a path, such as `.prettierrc.json`: uses that config file.

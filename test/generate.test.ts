@@ -147,6 +147,15 @@ const refusals: [why: string, message: RegExp, setup: Setup][] = [
 		},
 	],
 	[
+		'running away from the folder of the config, with only patterns',
+		/no db\/migrations or queries in .*; run sqlc in the folder/,
+		{
+			schema: ['db/migrations/*.sql', '*.sql'],
+			paths: ['queries/a?.sql'],
+			options: { prettier: true },
+		},
+	],
+	[
 		'an override of a column that is not there',
 		/there is no column team\.nmae; write table\.column/,
 		override([{ type: 'X', column: 'team.nmae' }]),
@@ -749,6 +758,7 @@ test('formats with the config file that was asked for', async () => {
 
 test('without the option, Prettier is not used', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'plain-'));
+	process.chdir(root);
 	await writeFile(join(root, '.prettierrc.json'), '{"semi":false}');
 	const folder = join(root, 'db');
 	const text = await textOf('team.sql.ts', { folder });
@@ -762,6 +772,16 @@ test('without the option, Prettier is not used', async () => {
 		name: 'Refusal',
 		message: /no prettier is installed for/,
 	});
+});
+
+test('uses the Prettier of the project, when the output is outside it', async () => {
+	process.chdir(await projectWithPrettier());
+	const folder = await mkdtemp(join(tmpdir(), 'outside-'));
+	const text = await textOf('team.sql.ts', {
+		folder,
+		options: { prettier: true },
+	});
+	assert.match(text, /^ {2}return rows/m);
 });
 
 test('reads .editorconfig, as the Prettier command does', async () => {

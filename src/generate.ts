@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 
 import type { Engine } from './engine.ts';
 import { formatFiles } from './format.ts';
@@ -36,12 +36,18 @@ export async function generate(
  */
 function refuseOtherFolder({ settings }: GenerateRequest) {
 	const paths = [...(settings?.schema ?? []), ...(settings?.queries ?? [])];
-	const plain = paths.filter((path) => !/[*?[\]{}]/.test(path));
-	if (plain.length === 0 || plain.some((path) => existsSync(path))) return;
+	const known = paths.map(beforePattern).filter((path) => path !== '.');
+	if (known.length === 0 || known.some((path) => existsSync(path))) return;
 	throw new Refusal(
-		`no ${plain.join(' or ')} in ${process.cwd()}; ` +
+		`no ${known.join(' or ')} in ${process.cwd()}; ` +
 			'run sqlc in the folder of its config file, to find that of Prettier',
 	);
+}
+
+/** `db/*.sql` as `db`, and a path without a pattern as it is. */
+function beforePattern(path: string): string {
+	const at = path.search(/[*?[\]{}]/);
+	return at === -1 ? path : dirname(`${path.slice(0, at)}_`);
 }
 
 /** Puts the parts of a runtime in one file, without their imports of each other. */
