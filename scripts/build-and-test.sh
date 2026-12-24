@@ -65,6 +65,16 @@ all)
 	run_tests "$root"
 	;;
 mutants)
+	# First, as the rest takes minutes.
+	stale=0
+	while IFS=$'\t' read -r file from _ why; do
+		[[ -z $file || $file == \#* ]] && continue
+		if [[ $(<"$root/$file") != *"$from"* ]]; then
+			echo "STALE   $why: \`$from\` is not in $file" >&2
+			stale=1
+		fi
+	done <"$root/scripts/mutants.txt"
+	[[ $stale == 0 ]] || exit 1
 	start_postgres
 	start_mysql
 	copy=$(mktemp -d)
@@ -86,10 +96,6 @@ mutants)
 		# Two tabs in a row would read as one, so no text needs a sign of its own.
 		[[ $to == ∅ ]] && to=
 		text=$(<"$root/$file")
-		if [[ $text != *"$from"* ]]; then
-			echo "STALE   $why: \`$from\` is not in $file" >&2
-			exit 1
-		fi
 		printf '%s\n' "${text/"$from"/"$to"}" >"$copy/$file"
 		if ! build "$copy" >"$copy/$total.log" 2>&1; then
 			echo "BROKEN  $why: the plugin no longer compiles" >&2

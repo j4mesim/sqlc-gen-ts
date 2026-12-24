@@ -38,7 +38,7 @@ src/plan.ts	column.name === own?.name &&	own !== undefined &&	a table's columns 
 src/plan.ts	sameTable(context, column.table, table.rel) &&	(sameTable(context, column.table, table.rel) || true) &&	another table with the same columns is that table
 src/plan.ts	query.columns.length === table.columns.length &&	query.columns.length !== 0 &&	a table's first columns are that table
 src/plan.ts	column.arrayDims > 1	column.arrayDims > 9	arrays of arrays pass
-src/plan.ts	nullable: !column.notNull	nullable: false	nothing is nullable
+src/plan.ts	(!column.notNull && !column	(false && !column	nothing is nullable
 src/plan.ts	encode === undefined ? base.encode : [encode, ...base.encode]	base.encode	an override's encode isn't called
 src/plan.ts	[...decoded, decode]	decoded	an override's decode isn't called
 src/plan.ts	(item.name === type?.name && item.schema === schema)	(item.name === '' && item.schema === schema)	enums are plain strings
@@ -100,7 +100,6 @@ src/sqlite.ts	number === undefined && isMixed	number === undefined && isMixed &&
 src/sqlite.ts	param.number === (number ?? bare)	param.number === bare || params.length > 0	a parameter's number is ignored
 src/place.ts	if (!params.includes(column)) params.push(column);	params.push(column);	a parameter in two places is passed twice
 src/plan.ts	!column.notNull && !column.isSqlcSlice	!column.notNull	a list can be null
-src/plan.ts	if (isOverridden) return	if (isOverridden || label !== '') return	a made-up type passes without an override
 runtime/mysql.ts	typeCast: (_field, next) => next(),	∅	mysql2's replaceable parsers decode the values
 runtime/mysql.ts	nestTables: false,	∅	a connection's nestTables names the columns
 runtime/mysql.ts	bigNumberStrings: true,	∅	MySQL's bigints are rounded

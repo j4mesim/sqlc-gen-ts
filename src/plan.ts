@@ -473,9 +473,7 @@ function planScalar(
 		throw new Refusal(`${label}: arrays of ${type} are not supported`);
 	}
 	const base =
-		override?.raw ?
-			rawValue(context.engine)
-		:	planBase(context, column, override !== undefined);
+		override?.raw ? rawValue(context.engine) : planBase(context, column);
 	if (!override) return base;
 	// Where every value is text, a text needs no step.
 	const decoded = base.decode.filter(
@@ -541,11 +539,7 @@ const builtIns = [
 	'String',
 ];
 
-function planBase(
-	context: Context,
-	column: Column,
-	isOverridden: boolean,
-): Scalar {
+function planBase(context: Context, column: Column): Scalar {
 	const { engine } = context;
 	const known = findEnum(context, column);
 	const found = known?.plan;
@@ -563,7 +557,7 @@ function planBase(
 	}
 	const scalar = engine.scalar(known ? 'text' : engine.typeOf(column));
 	if (!scalar) {
-		return isOverridden ? rawValue(engine) : unknownValue(engine);
+		return unknownValue(engine);
 	}
 	return {
 		type:
