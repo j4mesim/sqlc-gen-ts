@@ -27,7 +27,6 @@ const settings: Omit<QueryOptions, 'sql'> = {
 	decimalNumbers: false,
 	dateStrings: true,
 	jsonStrings: true,
-	namedPlaceholders: false,
 };
 
 async function send(

@@ -103,11 +103,10 @@ src/plan.ts	!column.notNull && !column.isSqlcSlice	!column.notNull	a list can be
 src/plan.ts	if (isOverridden) return	if (isOverridden || label !== '') return	a made-up type passes without an override
 runtime/mysql.ts	typeCast: (_field, next) => next(),	∅	mysql2's replaceable parsers decode the values
 runtime/mysql.ts	nestTables: false,	∅	a connection's nestTables names the columns
-runtime/mysql.ts	bigNumberStrings: true,	∅	MySQL's bigints are rounded
+runtime/mysql.ts	bigNumberStrings: true,	∅	a raw bigint is a number when it is small
 runtime/mysql.ts	decimalNumbers: false,	∅	a connection's decimalNumbers rounds decimals
 runtime/mysql.ts	dateStrings: true,	∅	MySQL's dates are Dates in a guessed time zone
 runtime/mysql.ts	jsonStrings: true,	∅	MySQL's JSON is parsed before we decode it
-runtime/mysql.ts	namedPlaceholders: false,	∅	a connection's namedPlaceholders refuses our lists
 runtime/mysql.ts	BigInt.asUintN(64, BigInt(id))	BigInt(id)	the upper half of new ids is negative
 runtime/mysql.ts	result.affectedRows : result.length	0 : result.length	:execrows is always 0 on MySQL
 runtime/mysql.ts	number !== 0 && number !== 1	number < 0	any number is a boolean on MySQL
