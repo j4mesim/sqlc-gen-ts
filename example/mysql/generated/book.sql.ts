@@ -168,3 +168,23 @@ export async function selectTotals(
 		})),
 	);
 }
+
+const selectUntypedSQL = `-- name: SelectUntyped :one
+select sum(pages) as pages, sum(shelf) as shelf
+from book`;
+
+export type SelectUntypedRow = { pages: unknown; shelf: unknown };
+
+/** sqlc can't tell the type of a sum. */
+export async function selectUntyped(
+	client: sqlc.Client,
+): Promise<SelectUntypedRow | undefined> {
+	const rows = await sqlc.query(client, selectUntypedSQL, []);
+	return sqlc.atMostOne(
+		'SelectUntyped',
+		rows.map((row) => ({
+			pages: sqlc.readNullable(row, 0, (value: sqlc.Value) => value),
+			shelf: sqlc.readNullable(row, 1, (value: sqlc.Value) => value),
+		})),
+	);
+}

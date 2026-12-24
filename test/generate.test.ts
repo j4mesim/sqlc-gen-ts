@@ -97,11 +97,6 @@ async function textOf(name: string, setup: Setup): Promise<string> {
 const refusals: [why: string, message: RegExp, setup: Setup][] = [
 	['another engine', /engine oracle is not supported/, { engine: 'oracle' }],
 	[
-		'a type SQLite lets anyone make up',
-		/no TypeScript type for unixtime; add an override/,
-		{ engine: 'sqlite', ...one({ columns: [column('x', 'unixtime')] }) },
-	],
-	[
 		'a nameless parameter beside a list',
 		/SelectAll uses \? beside sqlc\.slice; name every parameter/,
 		{
@@ -117,11 +112,6 @@ const refusals: [why: string, message: RegExp, setup: Setup][] = [
 	],
 	['a command', /:copyfrom is not supported/, one({ cmd: ':copyfrom' })],
 	['no columns', /returns no columns/, one({ columns: [] })],
-	[
-		'an unknown type',
-		/can't tell the type of SelectAll\.x; add a cast/,
-		one({ columns: [column('x', 'any')] }),
-	],
 	[
 		'arrays of arrays',
 		/array of arrays/,
@@ -338,6 +328,35 @@ test('imports get the extension that was asked for', async () => {
 	assert.equal(await importOf({}), './sqlc');
 	assert.equal(await importOf({ import_extension: 'js' }), './sqlc.js');
 	assert.equal(await importOf({ import_extension: 'ts' }), './sqlc.ts');
+});
+
+const unknowns: [engine: string, type: string][] = [
+	['postgresql', 'any'],
+	['postgresql', 'pg_catalog.record'],
+	['mysql', 'any'],
+	['mysql', 'geometry'],
+	['sqlite', 'any'],
+	['sqlite', 'geopoint'],
+];
+
+unknowns.forEach(([engine, type]) =>
+	test(`${type} in ${engine} is unknown`, async () => {
+		const text = await textOf('team.sql.ts', {
+			engine,
+			...one({
+				columns: [column('x', type), column('y', type, { notNull: false })],
+			}),
+		});
+		assert.match(text, /\{ x: unknown; y: unknown \}/);
+	}),
+);
+
+test('an override leaves what sqlc cannot type nullable', async () => {
+	const text = await textOf('team.sql.ts', {
+		...one({ columns: [column('x', 'any'), column('y', 'text')] }),
+		...override([{ db_type: 'any', type: 'string', decode: 'String' }]),
+	});
+	assert.match(text, /x: string \| null;\s+y: string\b(?! \|)/);
 });
 
 test('a raw override replaces our conversion', async () => {

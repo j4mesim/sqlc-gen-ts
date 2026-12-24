@@ -31,8 +31,6 @@ export type Engine = {
 	/** Whether the driver gives every value as its text. */
 	isText: boolean;
 	defaultSchema: string;
-	/** How to give a type to an expression that sqlc can't type. */
-	castHint: string;
 	/** Whether `sqlc.slice` works; PostgreSQL has arrays. */
 	hasSlices: boolean;
 	/** Whether a driver tells the id of a new row, for `:execlastid`. */
@@ -41,7 +39,7 @@ export type Engine = {
 	normalizeType: (name: string) => string;
 	/** The normalized type of a column. */
 	typeOf: (column: Column) => string;
-	/** Takes a normalized type. `undefined` for one that has no obvious scalar. */
+	/** Takes a normalized type. `undefined` for one we don't know. */
 	scalar: (type: string) => EngineScalar | undefined;
 	/** Types whose arrays can't be read. */
 	refusedArrays: string[];
