@@ -3,12 +3,24 @@
 	"version": "0.0.0",
 	"description": "sqlc plugin that writes typed TypeScript for PostgreSQL, MySQL and SQLite",
 	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/j4mesim/sqlc-gen-ts.git"
+	},
+	"keywords": [
+		"sqlc",
+		"sqlc-plugin",
+		"typescript",
+		"postgresql",
+		"mysql",
+		"sqlite"
+	],
 	"type": "module",
-	"private": true,
 	"bin": {
 		"sqlc-gen-ts": "bin/sqlc-gen-ts"
 	},
 	"files": [
+		"CHANGELOG.md",
 		"bin",
 		"dist",
 		"runtime",

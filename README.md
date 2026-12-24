@@ -1,5 +1,7 @@
 # sqlc-gen-ts
 
+[![npm](https://img.shields.io/npm/v/sqlc-gen-ts.svg)](https://www.npmjs.com/package/sqlc-gen-ts)
+[![license](https://img.shields.io/npm/l/sqlc-gen-ts.svg)](LICENSE)
 [![CI](https://github.com/j4mesim/sqlc-gen-ts/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/j4mesim/sqlc-gen-ts/actions/workflows/ci.yml?query=branch%3Amain)
 
 Write SQL, get typed TypeScript functions, for PostgreSQL with [node-postgres](https://node-postgres.com) (`pg`), MySQL with [mysql2](https://github.com/sidorares/node-mysql2), and SQLite with [better-sqlite3](https://github.com/WiseLibs/better-sqlite3). This is a plugin for [sqlc](https://sqlc.dev): sqlc checks your queries against your schema, and the plugin writes the TypeScript that runs them.
@@ -24,7 +26,6 @@ export async function selectAuthor(
 
 - **Written by AI**, almost all of it. No person has reviewed every line.
 - **Version 0.0.0.** Not proven in production, and any release may break your code.
-- **Not on npm yet.**
 - **One driver for each database:** `pg`, `mysql2` and `better-sqlite3`. Not `node:sqlite`, D1 or Postgres.js.
 - **Tested with one version of sqlc**, 1.31.1, on Node 22.
 - **Refused:** `:copyfrom`, `:batch*`, `:execresult`, arrays of arrays, and `:execlastid` outside MySQL.
@@ -63,7 +64,7 @@ SQLite:
 
 | | sqlc-gen-ts | sqlc-gen-typescript 0.1.3 |
 |---|---|---|
-| Install | clone and build | a URL in `sqlc.yaml` |
+| Install | `npm install -D sqlc-gen-ts` | a URL in `sqlc.yaml` |
 | Generating needs Node | yes | no |
 | Runs in sqlc's sandbox | no | yes |
 | PostgreSQL | `pg` | `pg`, Postgres.js |
@@ -86,15 +87,21 @@ Choose theirs for Postgres.js, for the sandbox, or to generate without Node.
 
 ## Use it
 
-Clone it, run `npm ci && npm run build`, and point `sqlc.yaml` at it (tested with sqlc 1.31.1 and Node 22):
+Install [sqlc](https://docs.sqlc.dev/en/latest/overview/install.html) and the plugin:
+
+```sh
+npm install -D sqlc-gen-ts
+```
+
+Name it in `sqlc.yaml`:
 
 ```yaml
 version: '2'
 plugins:
   - name: ts
     process:
-      cmd: /path/to/sqlc-gen-ts/bin/sqlc-gen-ts
-    env: [PATH] # so that it finds node
+      cmd: sqlc-gen-ts
+    env: [PATH] # so that it finds Node
 sql:
   - engine: postgresql # or mysql, or sqlite
     schema: schema.sql
@@ -107,6 +114,12 @@ sql:
             - db_type: bigint
               type: bigint
               decode: BigInt
+```
+
+Run sqlc from a script in `package.json`, as npm then finds the plugin in `node_modules`:
+
+```json
+"scripts": { "generate": "sqlc generate" }
 ```
 
 The generated files need only `pg` and `@types/pg`, or `mysql2`, or `better-sqlite3`. [`example/`](example) has every feature for each database, and [the tests](test) call every query.

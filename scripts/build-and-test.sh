@@ -71,11 +71,44 @@ run_test() (cd "$1" && node --test --test-reporter=spec --test-timeout=60000 "te
 build() (cd "$1" && npm run -s build -- --incremental --tsBuildInfoFile .build.tsbuildinfo)
 run_tests() (cd "$1" && npx tsc && npx prettier --check . && node --test --test-reporter=spec --test-concurrency=1 --test-timeout=60000 'test/*.test.ts')
 
+# Installs what npm would publish in an empty project, and generates there without and with Prettier.
+test_package() {
+	local project tarball
+	project=$(mktemp -d)
+	tarball=$(cd "$root" && npm pack --silent --pack-destination "$project")
+	mkdir "$project/queries"
+	echo "create table author (author bigint primary key);" >"$project/schema.sql"
+	printf '%s\n' "-- name: SelectAll :many" "select * from author;" >"$project/queries/author.sql"
+	echo '{ "private": true, "scripts": { "generate": "sqlc generate", "diff": "sqlc diff" } }' >"$project/package.json"
+	cat >"$project/sqlc.yaml" <<-'YAML'
+		version: '2'
+		plugins: [{ name: ts, process: { cmd: sqlc-gen-ts }, env: [PATH] }]
+		sql:
+		  - engine: postgresql
+		    schema: schema.sql
+		    queries: queries
+		    codegen: [{ plugin: ts, out: db, options: { prettier: false } }]
+	YAML
+	(
+		cd "$project"
+		npm install --silent --no-audit --no-fund -D "./$tarball"
+		[[ ! -d node_modules/prettier ]]
+		npm run -s generate
+		grep -q "export async function selectAll" db/author.sql.ts
+		npm install --silent --no-audit --no-fund -D prettier@3
+		sed -i 's/prettier: false/prettier: true/' sqlc.yaml
+		npm run -s generate
+		npx prettier --check db
+		npm run -s diff
+	)
+}
+
 case ${1:-all} in
 all)
 	build "$root"
 	(cd "$root/example" && sqlc diff)
 	(cd "$root" && npx eslint .)
+	test_package
 	start_postgres
 	start_mysql
 	run_tests "$root"
