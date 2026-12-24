@@ -53,7 +53,11 @@ export const toBook = (row: sqlc.Row): Book => ({
 	addedAt: sqlc.read(row, 14, 'book.added_at', sqlc.asText),
 });
 
-export type Event = { event: number; at: Date; note: string | null };
+export type Event = {
+	event: number;
+	at: Date;
+	note: string | null;
+};
 
 export const toEvent = (row: sqlc.Row): Event => ({
 	event: sqlc.read(row, 0, 'event.event', sqlc.asInteger),
@@ -61,7 +65,10 @@ export const toEvent = (row: sqlc.Row): Event => ({
 	note: sqlc.readNullable(row, 2, sqlc.asText),
 });
 
-export type Place = { place: number; at: unknown };
+export type Place = {
+	place: number;
+	at: unknown;
+};
 
 export const toPlace = (row: sqlc.Row): Place => ({
 	place: sqlc.read(row, 0, 'place.place', sqlc.asInteger),

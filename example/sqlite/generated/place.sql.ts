@@ -8,7 +8,10 @@ insert into place (place, at)
 values (?, ?)
 returning place, at`;
 
-export type InsertPlaceParams = { place: number; at: unknown };
+export type InsertPlaceParams = {
+	place: number;
+	at: unknown;
+};
 
 export function insertPlace(
 	client: sqlc.Client,

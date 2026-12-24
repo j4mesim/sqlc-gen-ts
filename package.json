@@ -1,7 +1,7 @@
 {
 	"name": "sqlc-gen-ts",
 	"version": "0.0.0",
-	"description": "sqlc plugin that writes typed, Prettier-formatted TypeScript for PostgreSQL, MySQL and SQLite",
+	"description": "sqlc plugin that writes typed TypeScript for PostgreSQL, MySQL and SQLite",
 	"license": "MIT",
 	"type": "module",
 	"private": true,
@@ -24,8 +24,15 @@
 		"proto": "buf generate src/proto --template buf.gen.yaml"
 	},
 	"dependencies": {
-		"@bufbuild/protobuf": "^2.17.0",
-		"prettier": "^3.10.3"
+		"@bufbuild/protobuf": "^2.17.0"
+	},
+	"peerDependencies": {
+		"prettier": "^3.0.0"
+	},
+	"peerDependenciesMeta": {
+		"prettier": {
+			"optional": true
+		}
 	},
 	"devDependencies": {
 		"@bufbuild/buf": "^1.76.0",
@@ -40,6 +47,7 @@
 		"eslint-plugin-simple-import-sort": "^14.0.0",
 		"mysql2": "^3.27.0",
 		"pg": "^8.23.1",
+		"prettier": "^3.10.3",
 		"typescript": "^6.0.3",
 		"typescript-eslint": "^8.77.0"
 	}

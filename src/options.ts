@@ -21,6 +21,8 @@ export type Options = {
 	importExtension: ImportExtension;
 	initialisms: string[];
 	omitUnusedModels: boolean;
+	/** The project's Prettier formats with this config file, or the one it finds. */
+	prettier: false | 'found' | { configFile: string };
 };
 
 export function parseOptions(json: string): Options {
@@ -29,6 +31,7 @@ export function parseOptions(json: string): Options {
 		'import_extension',
 		'initialisms',
 		'omit_unused_models',
+		'prettier',
 	]);
 	const extension = options['import_extension'] ?? 'none';
 	if (extension !== 'none' && extension !== 'js' && extension !== 'ts') {
@@ -40,6 +43,7 @@ export function parseOptions(json: string): Options {
 	}
 	return {
 		omitUnusedModels,
+		prettier: parsePrettier(options['prettier'] ?? false),
 		overrides: list('overrides', options['overrides']).map(parseOverride),
 		importExtension: extension,
 		initialisms: list('initialisms', options['initialisms']).map((word) => {
@@ -47,6 +51,12 @@ export function parseOptions(json: string): Options {
 			throw new Refusal('option initialisms must be a list of words');
 		}),
 	};
+}
+
+function parsePrettier(value: unknown): Options['prettier'] {
+	if (typeof value === 'boolean') return value && 'found';
+	if (typeof value === 'string' && value !== '') return { configFile: value };
+	throw new Refusal('option prettier must be true, false or a config file');
 }
 
 /** What generated functions call their own variables. */

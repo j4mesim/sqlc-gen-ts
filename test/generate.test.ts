@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, test } from 'node:test';
@@ -130,7 +130,20 @@ const refusals: [why: string, message: RegExp, setup: Setup][] = [
 	[
 		'to run away from the config',
 		/no schema\.sql or db in .*; run sqlc in the folder/,
-		{ schema: ['schema.sql', '*.sql'], paths: ['db'] },
+		{
+			schema: ['schema.sql', '*.sql'],
+			paths: ['db'],
+			options: { prettier: true },
+		},
+	],
+	[
+		'running away from the folder of the config, with only patterns',
+		/no db\/migrations or queries in .*; run sqlc in the folder/,
+		{
+			schema: ['db/migrations/*.sql', '*.sql'],
+			paths: ['queries/a?.sql'],
+			options: { prettier: true },
+		},
 	],
 	[
 		'an override of a column that is not there',
@@ -260,6 +273,12 @@ const refusals: [why: string, message: RegExp, setup: Setup][] = [
 		/must be true or false/,
 		{ options: { omit_unused_models: 'yes' } },
 	],
+	['a Prettier option', /must be true, false or/, { options: { prettier: 1 } }],
+	[
+		'a Prettier config that is not there',
+		/there is no .*nope\.json/,
+		{ options: { prettier: 'nope.json' } },
+	],
 	['overrides that are no list', /must be a list/, override({})],
 	['initialisms that are no words', /list of words/, initialisms([1])],
 	['an override without a type', /needs a type/, override([{ column: 'a.b' }])],
@@ -322,9 +341,7 @@ refusals.forEach(([why, message, setup]) =>
 
 test('imports get the extension that was asked for', async () => {
 	const importOf = async (options: object) =>
-		/from "(.*sqlc.*)"/.exec(await textOf('team.sql.ts', { options }))?.[1];
-	// Prettier's own defaults apply outside any project.
-	process.chdir(await mkdtemp(join(tmpdir(), 'none-')));
+		/from '(.*sqlc.*)'/.exec(await textOf('team.sql.ts', { options }))?.[1];
 	assert.equal(await importOf({}), './sqlc');
 	assert.equal(await importOf({ import_extension: 'js' }), './sqlc.js');
 	assert.equal(await importOf({ import_extension: 'ts' }), './sqlc.ts');
@@ -347,7 +364,7 @@ unknowns.forEach(([engine, type]) =>
 				columns: [column('x', type), column('y', type, { notNull: false })],
 			}),
 		});
-		assert.match(text, /\{ x: unknown; y: unknown \}/);
+		assert.match(text, /\{\n\tx: unknown;\n\ty: unknown;\n\}/);
 	}),
 );
 
@@ -675,7 +692,7 @@ test('a list is never null, though its column can be', async () => {
 			params: [{ number: 1, column: ids }],
 		}),
 	});
-	assert.match(text, /ids: string\[\] \}/);
+	assert.match(text, /ids: string\[\];/);
 });
 
 test('names', () => {
@@ -714,9 +731,20 @@ const styles: Record<string, prettier.Options> = {
 	odd: { tabWidth: 3, bracketSpacing: false, objectWrap: 'collapse' },
 };
 
+/** A folder with nothing but this repo's Prettier installed. */
+async function projectWithPrettier(): Promise<string> {
+	const root = await mkdtemp(join(tmpdir(), 'project-'));
+	await mkdir(join(root, 'node_modules'));
+	await symlink(
+		join(home, 'node_modules', 'prettier'),
+		join(root, 'node_modules', 'prettier'),
+	);
+	return root;
+}
+
 Object.entries(styles).forEach(([name, style]) =>
 	test(`satisfies the project's Prettier: ${name}`, async () => {
-		const root = await mkdtemp(join(tmpdir(), 'style-'));
+		const root = await projectWithPrettier();
 		await writeFile(join(root, '.prettierrc.json'), JSON.stringify(style));
 		const folder = join(root, 'src', 'db');
 		const params = ['first', 'second', 'third'].map((name, index) => ({
@@ -726,6 +754,7 @@ Object.entries(styles).forEach(([name, style]) =>
 		const columns = [column('a', 'text'), column('b-c', 'jsonb')];
 		const files = await run({
 			folder,
+			options: { prettier: true },
 			tables: [{ rel: { name: 'team' }, columns }],
 			queries: [select({ params, columns }), select({ name: 'Delete' })],
 		});
@@ -737,13 +766,53 @@ Object.entries(styles).forEach(([name, style]) =>
 	}),
 );
 
+test('formats with the config file that was asked for', async () => {
+	const root = await projectWithPrettier();
+	await writeFile(join(root, '.prettierrc.json'), '{"semi":true}');
+	await writeFile(join(root, 'other.json'), '{"semi":false,"tabWidth":3}');
+	process.chdir(root);
+	const setup = { folder: 'db', options: { prettier: 'other.json' } };
+	assert.match(await textOf('team.sql.ts', setup), /^ {3}return rows.*\)$/m);
+});
+
+test('without the option, Prettier is not used', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'plain-'));
+	process.chdir(root);
+	await writeFile(join(root, '.prettierrc.json'), '{"semi":false}');
+	const folder = join(root, 'db');
+	const text = await textOf('team.sql.ts', { folder });
+	assert.match(text, /^\treturn rows.*;$/m);
+	assert.equal(
+		await textOf('team.sql.ts', { folder, options: { prettier: false } }),
+		text,
+	);
+	const setup = { folder, options: { prettier: true } };
+	await assert.rejects(run(setup), {
+		name: 'Refusal',
+		message: /no prettier is installed for/,
+	});
+});
+
+test('uses the Prettier of the project, when the output is outside it', async () => {
+	process.chdir(await projectWithPrettier());
+	const folder = await mkdtemp(join(tmpdir(), 'outside-'));
+	const text = await textOf('team.sql.ts', {
+		folder,
+		options: { prettier: true },
+	});
+	assert.match(text, /^ {2}return rows/m);
+});
+
 test('reads .editorconfig, as the Prettier command does', async () => {
-	const root = await mkdtemp(join(tmpdir(), 'editor-'));
+	const root = await projectWithPrettier();
 	await writeFile(
 		join(root, '.editorconfig'),
 		'root = true\n[*]\nindent_style = tab\n',
 	);
-	const text = await textOf('team.sql.ts', { folder: join(root, 'db') });
+	const text = await textOf('team.sql.ts', {
+		folder: join(root, 'db'),
+		options: { prettier: true },
+	});
 	assert.match(text, /^\treturn rows/m);
 });
 
@@ -773,7 +842,10 @@ test("uses the project's own Prettier and its plugins", async () => {
 		join(root, '.prettierrc.json'),
 		JSON.stringify({ plugins: ['prettier-plugin-mine'] }),
 	);
-	const text = await textOf('team.sql.ts', { folder: join(root, 'db') });
+	const text = await textOf('team.sql.ts', {
+		folder: join(root, 'db'),
+		options: { prettier: true },
+	});
 	assert.match(text, /^\/\/ own\n/);
 	assert.equal(process.env['PLUGIN_LOADED'], 'yes');
 });

@@ -88,9 +88,14 @@ select title, genre
 from book
 where genre = any($1::genre[])`;
 
-export type SelectByGenreParams = { genres: Genre[] };
+export type SelectByGenreParams = {
+	genres: Genre[];
+};
 
-export type SelectByGenreRow = { title: string; genre: Genre };
+export type SelectByGenreRow = {
+	title: string;
+	genre: Genre;
+};
 
 export async function selectByGenre(
 	client: sqlc.Client,
@@ -108,7 +113,11 @@ select book.book, book.author, book.title, book.genre, book.second_genre, book.c
 from book
 join author on author.author = book.author`;
 
-export type SelectWithAuthorRow = { book: Book; name: string; author: Author };
+export type SelectWithAuthorRow = {
+	book: Book;
+	name: string;
+	author: Author;
+};
 
 export async function selectWithAuthor(
 	client: sqlc.Client,
@@ -153,7 +162,11 @@ export async function selectAuthorsBooks(
 const selectOddSQL = `-- name: SelectOdd :one
 select '\`\${1}\\' as "a \`b\`", 'x' as class, 1::integer as "1st"`;
 
-export type SelectOddRow = { aB: string; class: string; '1st': number };
+export type SelectOddRow = {
+	aB: string;
+	class: string;
+	'1st': number;
+};
 
 export async function selectOdd(
 	client: sqlc.Client,
@@ -173,7 +186,10 @@ const selectSwappedSQL = `-- name: SelectSwapped :many
 select title as class, class as title
 from book`;
 
-export type SelectSwappedRow = { class: string; title: string };
+export type SelectSwappedRow = {
+	class: string;
+	title: string;
+};
 
 /** Each column is named after the other. */
 export async function selectSwapped(

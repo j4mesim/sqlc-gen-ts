@@ -11,7 +11,10 @@ select
 	unnest($2::text[])
 returning author, name, bio, born, created_at`;
 
-export type InsertManyParams = { authors: string[]; names: string[] };
+export type InsertManyParams = {
+	authors: string[];
+	names: string[];
+};
 
 export async function insertMany(
 	client: sqlc.Client,
@@ -29,7 +32,9 @@ select author, name, bio, born, created_at
 from author
 where author = $1`;
 
-export type SelectOneParams = { author: AuthorID };
+export type SelectOneParams = {
+	author: AuthorID;
+};
 
 export async function selectOne(
 	client: sqlc.Client,
@@ -46,7 +51,9 @@ select author, name, bio, born, created_at
 from author
 where name = any($1::text[])`;
 
-export type SelectByNameParams = { names: string[] };
+export type SelectByNameParams = {
+	names: string[];
+};
 
 /**
  * Finds authors by their exact names.
@@ -66,7 +73,9 @@ select bio
 from author
 where author = $1`;
 
-export type SelectBioParams = { author: AuthorID };
+export type SelectBioParams = {
+	author: AuthorID;
+};
 
 export async function selectBio(
 	client: sqlc.Client,

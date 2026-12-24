@@ -30,7 +30,10 @@ const insertWithIDSQL = `-- name: InsertWithID :execlastid
 insert into author (author, name)
 values (?, ?)`;
 
-export type InsertWithIDParams = { author: string; name: string };
+export type InsertWithIDParams = {
+	author: string;
+	name: string;
+};
 
 export async function insertWithID(
 	client: sqlc.Client,
@@ -46,7 +49,9 @@ select author, name, bio, born
 from author
 where author = ?`;
 
-export type SelectOneParams = { author: string };
+export type SelectOneParams = {
+	author: string;
+};
 
 export async function selectOne(
 	client: sqlc.Client,
@@ -73,9 +78,15 @@ from author -- ?
 where name in (/*LIST*/?) and name <> ? # ?
 order by name`;
 
-export type SelectByNamesParams = { names: string[]; other: string };
+export type SelectByNamesParams = {
+	names: string[];
+	other: string;
+};
 
-export type SelectByNamesRow = { name: string; mark: string };
+export type SelectByNamesRow = {
+	name: string;
+	mark: string;
+};
 
 /** None of these is a parameter: ? '?' */
 export async function selectByNames(
@@ -98,7 +109,9 @@ from author
 where name not in (/*LIST*/?)
 order by name`;
 
-export type SelectExceptNamesParams = { names: string[] };
+export type SelectExceptNamesParams = {
+	names: string[];
+};
 
 export async function selectExceptNames(
 	client: sqlc.Client,
@@ -116,7 +129,10 @@ from author
 where name = ? or name = ? or bio = ?
 order by name`;
 
-export type SelectNamedOrWrittenParams = { text: string; other: string };
+export type SelectNamedOrWrittenParams = {
+	text: string;
+	other: string;
+};
 
 /** One parameter in two places, around another. */
 export async function selectNamedOrWritten(
@@ -166,7 +182,10 @@ const updateBioSQL = `-- name: UpdateBio :execrows
 update author set bio = ?
 where author = ?`;
 
-export type UpdateBioParams = { bio: string | null; author: string };
+export type UpdateBioParams = {
+	bio: string | null;
+	author: string;
+};
 
 export async function updateBio(
 	client: sqlc.Client,

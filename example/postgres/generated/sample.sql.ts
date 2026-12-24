@@ -69,7 +69,9 @@ export async function insertDate(
 const selectTextsSQL = `-- name: SelectTexts :one
 select $1::text[] as texts`;
 
-export type SelectTextsParams = { texts: string[] };
+export type SelectTextsParams = {
+	texts: string[];
+};
 
 export async function selectTexts(
 	client: sqlc.Client,
@@ -132,7 +134,9 @@ export async function selectBounds(
 const selectMomentSQL = `-- name: SelectMoment :one
 select cast($1::text as timestamptz) as moment`;
 
-export type SelectMomentParams = { moment: string };
+export type SelectMomentParams = {
+	moment: string;
+};
 
 export async function selectMoment(
 	client: sqlc.Client,
@@ -164,7 +168,9 @@ export async function selectNull(
 const selectNumberSQL = `-- name: SelectNumber :one
 select $1::double precision as number`;
 
-export type SelectNumberParams = { number: number };
+export type SelectNumberParams = {
+	number: number;
+};
 
 export async function selectNumber(
 	client: sqlc.Client,
@@ -180,7 +186,9 @@ export async function selectNumber(
 const selectSameMomentSQL = `-- name: SelectSameMoment :one
 select $1::timestamptz as moment`;
 
-export type SelectSameMomentParams = { moment: globalThis.Date };
+export type SelectSameMomentParams = {
+	moment: globalThis.Date;
+};
 
 export async function selectSameMoment(
 	client: sqlc.Client,
@@ -200,7 +208,9 @@ export async function selectSameMoment(
 const selectBlobsSQL = `-- name: SelectBlobs :one
 select $1::bytea[] as blobs`;
 
-export type SelectBlobsParams = { blobs: Buffer[] };
+export type SelectBlobsParams = {
+	blobs: Buffer[];
+};
 
 export async function selectBlobs(
 	client: sqlc.Client,

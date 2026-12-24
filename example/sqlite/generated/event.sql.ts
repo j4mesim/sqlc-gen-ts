@@ -9,7 +9,10 @@ insert into event (event, at)
 values (?, ?)
 returning event, at, note`;
 
-export type InsertEventParams = { event: number; at: Date };
+export type InsertEventParams = {
+	event: number;
+	at: Date;
+};
 
 export function insertEvent(
 	client: sqlc.Client,

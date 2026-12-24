@@ -33,7 +33,9 @@ select author, name, bio, born
 from author
 where author = ?`;
 
-export type SelectOneParams = { author: number };
+export type SelectOneParams = {
+	author: number;
+};
 
 export function selectOne(
 	client: sqlc.Client,
@@ -60,9 +62,16 @@ from author
 where name in (/*LIST*/?) and name <> ?
 order by name`;
 
-export type SelectByNamesParams = { names: string[]; except: string };
+export type SelectByNamesParams = {
+	names: string[];
+	except: string;
+};
 
-export type SelectByNamesRow = { author: number; name: string; mark: string };
+export type SelectByNamesRow = {
+	author: number;
+	name: string;
+	mark: string;
+};
 
 /** Neither a ? here nor the one below is a parameter. */
 export function selectByNames(
@@ -86,7 +95,9 @@ from author
 where name not in (/*LIST*/?)
 order by name`;
 
-export type SelectExceptNamesParams = { names: string[] };
+export type SelectExceptNamesParams = {
+	names: string[];
+};
 
 export function selectExceptNames(
 	client: sqlc.Client,
@@ -104,7 +115,10 @@ from author
 where name = ? or name = ? or bio = ?
 order by name`;
 
-export type SelectNamedOrWrittenParams = { text: string; other: string };
+export type SelectNamedOrWrittenParams = {
+	text: string;
+	other: string;
+};
 
 /** One parameter in two places, around another. */
 export function selectNamedOrWritten(
@@ -127,7 +141,10 @@ from author
 where name > ? and name < ?
 order by name`;
 
-export type SelectBetweenParams = { name: string; name2: string };
+export type SelectBetweenParams = {
+	name: string;
+	name2: string;
+};
 
 export function selectBetween(
 	client: sqlc.Client,
@@ -146,7 +163,10 @@ const updateBioSQL = `-- name: UpdateBio :execrows
 update author set bio = ?
 where author = ?`;
 
-export type UpdateBioParams = { bio: string | null; author: number };
+export type UpdateBioParams = {
+	bio: string | null;
+	author: number;
+};
 
 export function updateBio(
 	client: sqlc.Client,
@@ -163,7 +183,10 @@ update author set name = ?
 where author = ?
 returning author`;
 
-export type RenameParams = { name: string; author: number };
+export type RenameParams = {
+	name: string;
+	author: number;
+};
 
 /** Rows that come back are only counted. */
 export function rename(client: sqlc.Client, params: RenameParams): number {

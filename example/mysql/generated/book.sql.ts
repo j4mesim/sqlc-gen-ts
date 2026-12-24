@@ -84,7 +84,11 @@ from book
 join author on author.author = book.author
 order by book.book`;
 
-export type SelectWithAuthorRow = { book: Book; author: Author; name: string };
+export type SelectWithAuthorRow = {
+	book: Book;
+	author: Author;
+	name: string;
+};
 
 export async function selectWithAuthor(
 	client: sqlc.Client,
@@ -101,7 +105,10 @@ const sellSQL = `-- name: Sell :execrows
 update book set sold = sold + ?
 where sold = ?`;
 
-export type SellParams = { number: bigint; sold: bigint };
+export type SellParams = {
+	number: bigint;
+	sold: bigint;
+};
 
 export async function sell(
 	client: sqlc.Client,
@@ -116,9 +123,15 @@ from book
 where size in (/*LIST*/?) and in_print = ?
 order by title`;
 
-export type SelectBySizeParams = { sizes: BookSize[]; inPrint: boolean };
+export type SelectBySizeParams = {
+	sizes: BookSize[];
+	inPrint: boolean;
+};
 
-export type SelectBySizeRow = { title: string; size: BookSize };
+export type SelectBySizeRow = {
+	title: string;
+	size: BookSize;
+};
 
 export async function selectBySize(
 	client: sqlc.Client,
@@ -173,7 +186,10 @@ const selectUntypedSQL = `-- name: SelectUntyped :one
 select sum(pages) as pages, sum(shelf) as shelf
 from book`;
 
-export type SelectUntypedRow = { pages: unknown; shelf: unknown };
+export type SelectUntypedRow = {
+	pages: unknown;
+	shelf: unknown;
+};
 
 /** sqlc can't tell the type of a sum. */
 export async function selectUntyped(
