@@ -53,7 +53,11 @@ export const toBook = (row: sqlc.Row): Book => ({
 	addedAt: sqlc.read(row, 14, 'book.added_at', sqlc.asText),
 });
 
-export type Event = { event: number; at: Date; note: string | null };
+export type Event = {
+	event: number;
+	at: Date;
+	note: string | null;
+};
 
 export const toEvent = (row: sqlc.Row): Event => ({
 	event: sqlc.read(row, 0, 'event.event', sqlc.asInteger),

@@ -13,6 +13,7 @@ sql:
         out: postgres/generated
         options:
           import_extension: ts
+          prettier: true
           initialisms: [url]
           overrides:
             - column: author.author
@@ -38,6 +39,7 @@ sql:
         out: mysql/generated
         options:
           import_extension: ts
+          prettier: true
           overrides:
             - column: book.sold
               type: bigint
@@ -50,6 +52,7 @@ sql:
         out: sqlite/generated
         options:
           import_extension: ts
+          prettier: true
           overrides:
             - db_type: unixtime
               type: Date

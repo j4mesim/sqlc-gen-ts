@@ -19,14 +19,20 @@ export async function generate(
 		{ name: 'sqlc.ts', text: await readRuntime(plan.engine) },
 		...writePlan(plan),
 	];
+	const { prettier } = options;
+	if (!prettier) return files;
 	refuseOtherFolder(request);
 	const folder = resolve(request.settings?.codegen?.out ?? '.');
-	return formatFiles(folder, files);
+	return formatFiles(
+		folder,
+		files,
+		prettier === 'found' ? undefined : resolve(prettier.configFile),
+	);
 }
 
 /**
  * sqlc starts plugins in its own working directory and doesn't say where its
- * config is. From another folder, `out` would lead to the wrong Prettier config.
+ * config is. From another folder, paths would lead to the wrong Prettier config.
  */
 function refuseOtherFolder({ settings }: GenerateRequest) {
 	const paths = [...(settings?.schema ?? []), ...(settings?.queries ?? [])];
@@ -34,7 +40,7 @@ function refuseOtherFolder({ settings }: GenerateRequest) {
 	if (plain.length === 0 || plain.some((path) => existsSync(path))) return;
 	throw new Refusal(
 		`no ${plain.join(' or ')} in ${process.cwd()}; ` +
-			'run sqlc in the folder of its config file',
+			'run sqlc in the folder of its config file, to find that of Prettier',
 	);
 }
 

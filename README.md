@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/j4mesim/sqlc-gen-ts/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/j4mesim/sqlc-gen-ts/actions/workflows/ci.yml?query=branch%3Amain)
 
-Write SQL, get typed TypeScript functions, for PostgreSQL with [node-postgres](https://node-postgres.com) (`pg`), MySQL with [mysql2](https://github.com/sidorares/node-mysql2), and SQLite with [better-sqlite3](https://github.com/WiseLibs/better-sqlite3). This is a plugin for [sqlc](https://sqlc.dev): sqlc checks your queries against your schema, and the plugin writes the TypeScript that runs them, formatted by your project's own Prettier.
+Write SQL, get typed TypeScript functions, for PostgreSQL with [node-postgres](https://node-postgres.com) (`pg`), MySQL with [mysql2](https://github.com/sidorares/node-mysql2), and SQLite with [better-sqlite3](https://github.com/WiseLibs/better-sqlite3). This is a plugin for [sqlc](https://sqlc.dev): sqlc checks your queries against your schema, and the plugin writes the TypeScript that runs them.
 
 ```sql
 -- name: SelectAuthor :one
@@ -70,7 +70,7 @@ SQLite:
 | SQLite | `better-sqlite3` | `better-sqlite3` |
 | `:execrows` | yes | no |
 | Overrides of types | yes | no |
-| Your Prettier and its config | yes | no |
+| Formats with your Prettier and its config | if you ask | no |
 | A query that returns a whole table | the table's type, shared | a type for each query |
 | A value that isn't what sqlc said | throws | isn't checked |
 
@@ -80,7 +80,6 @@ Choose theirs for Postgres.js, for the sandbox, or to generate without Node.
 
 - **The types are true.** Each column is decoded by the type sqlc knows. `pg`'s own parsers are global, and `pg.types.setTypeParser` anywhere in an app changes them; generated code doesn't use them. Nor does it depend on the settings of a mysql2 connection. SQLite lets any column hold any value, so each value is checked.
 - **What the types rule out is an error.** A null where sqlc promised none, an enum value the code doesn't know, or several rows for `:one` throws a `DecodeError`.
-- **It satisfies Prettier.** The plugin loads the Prettier installed in your project, with your config, your plugins and `.editorconfig`.
 - **It passes strict checks.** The output has no `any` and no `!`, compiles with `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`, and is linted here with typescript-eslint's `strictTypeChecked` and `stylisticTypeChecked`, except that it writes `type` and not `interface`.
 - **Tables and enums are shared types.** Every query that returns a whole `author` returns the same `Author`.
 
@@ -109,7 +108,7 @@ sql:
               decode: BigInt
 ```
 
-Run `sqlc generate` in the folder of `sqlc.yaml`, not with `-f` from another: a plugin isn't told where the config is, and needs it to find your Prettier config. The generated files need only `pg` and `@types/pg`, or `mysql2`, or `better-sqlite3`. [`example/`](example) has every feature for each database, and [the tests](test) call every query.
+The generated files need only `pg` and `@types/pg`, or `mysql2`, or `better-sqlite3`. [`example/`](example) has every feature for each database, and [the tests](test) call every query.
 
 ## What you get
 
@@ -174,6 +173,12 @@ Run `sqlc generate` in the folder of `sqlc.yaml`, not with `-f` from another: a 
   - `raw: true`: skips the usual conversion, so `decode` is given PostgreSQL's text, or what the driver gives: a `string`, `number` or `Buffer`, and from SQLite also a `bigint`; `encode` returns what is sent.
 
   A table or an enum outside the default schema is written with its schema, as in `archive.sample.ids`.
+- **`prettier`** formats the output with the Prettier installed in your project (3 or later), its plugins and `.editorconfig`.
+  - `false` (default): the output is readable, but doesn't follow your style. Format it afterwards, with any tool.
+  - `true`: uses the config that Prettier finds for the `out` folder.
+  - a path, such as `.prettierrc.json`: uses that config file.
+
+  Without it, `sqlc diff` reports every file you formatted afterwards. With it, run sqlc in the folder of `sqlc.yaml`, as a plugin isn't told where that is.
 - **`import_extension`**: `none` (default), `js` or `ts`, for imports between generated files.
 - **`omit_unused_models`**: `true` writes only the tables and enums that a query returns. Use it with one `sql` block for each part of an app.
 - **`initialisms`**: words written in capitals. With `[url]`, `image_url` becomes `imageURL`.

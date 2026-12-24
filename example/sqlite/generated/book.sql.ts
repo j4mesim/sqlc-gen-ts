@@ -61,7 +61,11 @@ from book
 join author on author.author = book.author
 order by book.book`;
 
-export type SelectWithAuthorRow = { book: Book; author: Author; name: string };
+export type SelectWithAuthorRow = {
+	book: Book;
+	author: Author;
+	name: string;
+};
 
 export function selectWithAuthor(client: sqlc.Client): SelectWithAuthorRow[] {
 	const rows = sqlc.query(client, selectWithAuthorSQL, []);
@@ -78,7 +82,10 @@ from book
 where sold in (/*LIST*/?) and in_print = ?
 order by title`;
 
-export type SelectBySoldParams = { sold: string[]; inPrint: boolean };
+export type SelectBySoldParams = {
+	sold: string[];
+	inPrint: boolean;
+};
 
 export function selectBySold(
 	client: sqlc.Client,
