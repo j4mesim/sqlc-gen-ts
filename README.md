@@ -1,7 +1,8 @@
 # sqlc-gen-ts
 
-[![CI](https://github.com/j4mesim/sqlc-gen-ts/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/j4mesim/sqlc-gen-ts/actions/workflows/ci.yml?query=branch%3Amain)
 [![npm](https://img.shields.io/npm/v/sqlc-gen-ts.svg)](https://www.npmjs.com/package/sqlc-gen-ts)
+[![license](https://img.shields.io/npm/l/sqlc-gen-ts.svg)](LICENSE)
+[![CI](https://github.com/j4mesim/sqlc-gen-ts/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/j4mesim/sqlc-gen-ts/actions/workflows/ci.yml?query=branch%3Amain)
 
 Write SQL, get typed TypeScript functions, for PostgreSQL with [node-postgres](https://node-postgres.com) (`pg`), MySQL with [mysql2](https://github.com/sidorares/node-mysql2), and SQLite with [better-sqlite3](https://github.com/WiseLibs/better-sqlite3). This is a plugin for [sqlc](https://sqlc.dev): sqlc checks your queries against your schema, and the plugin writes the TypeScript that runs them.
 
