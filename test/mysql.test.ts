@@ -110,6 +110,11 @@ test('an id is given in full', async () => {
 	assert.equal(other, undefined);
 });
 
+test('a raw bigint is a text, however small', async () => {
+	const rows = await sqlc.query(pool, 'select 1, 9007199254740993', []);
+	assert.deepEqual(rows, [['1', '9007199254740993']]);
+});
+
 test('arithmetic with a bigint is exact', async () => {
 	const id = await author.insert(pool, jane);
 	const sold = 9007199254740993n;
